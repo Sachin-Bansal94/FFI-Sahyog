@@ -1,0 +1,19 @@
+node_modules/
+dist/
+build/
+cdk.out/
+coverage/
+.env
+.env.*
+!.env.example
+*.pem
+*.log
+.aws/
+.DS_Store
+.vite/
+playwright-report/
+test-results/
+.claude/settings.local.json
+# Never commit real donor/patient data
+data/real/
+*.real.csv
