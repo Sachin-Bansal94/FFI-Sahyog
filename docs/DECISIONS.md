@@ -10,3 +10,4 @@
 - **D-008** Phone numbers: normalized E.164, HMAC-SHA256 with secret from SSM SecureString for identity lookup; stored value encrypted at app level is optional — table SSE is baseline; masked in list responses.
 - **D-009** Midnight deadline interpreted as end of Dec 20 IST; internal target 8 PM IST kept.
 - **D-010** Design: warm white `#F8F7F3`, crimson `#A52A36` (Bloodline), forest `#183D38` (Winter), slate `#1E293B`; serif display headings + clean sans body; no authentic FFI logo (text wordmark only).
+- **D-011 (2026-12-17)** Region fixed to ap-southeast-2 because the org SCP denies other regions. Latency from India is higher but acceptable for the demo.
