@@ -41,7 +41,7 @@ export default function Camps() {
             {(c) => (
               <>
                 <Row name={c.name} detail={c.date + ' · ' + c.venue + ' · ' + c.importedDonors + ' imported'}>
-                  <Badge>{c.verifiedUnits} units</Badge>
+                  <Badge>{c.verifiedUnits} {c.verifiedUnits === 1 ? 'unit' : 'units'}</Badge>
                   {coord && <Import id={c.id} show={set} />}
                 </Row>
                 {preview?.id === c.id && (

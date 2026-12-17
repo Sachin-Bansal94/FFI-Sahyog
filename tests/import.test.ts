@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createCamp, importCampCsv } from '../backend/src/services/camps';
+import { createCamp, listCamps, importCampCsv } from '../backend/src/services/camps';
 import { createDonor } from '../backend/src/services/donors';
 import { queryAll } from '../backend/src/lib/db';
 import { mkUser, fakePhone } from './helpers';
@@ -15,6 +15,8 @@ describe('Scenario M: historical camp CSV import is idempotent', () => {
     expect(a.created).toBe(2); expect(a.donationsRecorded).toBe(2); expect(a.invalid[0]).toMatchObject({ row: 4 });
     const b = await importCampCsv(coord, camp.id, csv, false);
     expect(b.created).toBe(0); expect(b.matched).toBe(2); expect(b.donationsRecorded).toBe(0); expect(b.donationsAlreadyRecorded).toBe(2);
+    const camps = await listCamps(coord);
+    expect(camps.find(c => c.id === camp.id)?.importedDonors).toBe(2);
     const { phoneHmac, normalizePhone } = await import('../backend/src/lib/phone');
     const maps = await queryAll<any>({ pk: `IDENT#${await phoneHmac(normalizePhone(p1))}` });
     expect(maps.length).toBe(1);

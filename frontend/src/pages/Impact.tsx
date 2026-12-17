@@ -7,7 +7,7 @@ import { title } from '../lib/format';
 
 export default function Impact() {
   const { me } = useAuth();
-  const day = (offset: number) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  const day = (offset: number) => new Date(Date.now() + 330 * 60000 - offset * 86400000).toISOString().slice(0, 10);
   const [from, start] = useState(day(29)),
     [to, end] = useState(day(0));
   return (
@@ -56,7 +56,7 @@ export default function Impact() {
                 <Stat label="Fulfilment" value={b.fulfilmentRate == null ? '—' : b.fulfilmentRate + '%'} />
                 <Stat
                   label="Median response"
-                  value={b.medianResponseMinutes == null ? '—' : b.medianResponseMinutes + ' min'}
+                  value={b.medianResponseMinutes == null ? '—' : b.medianResponseMinutes.toFixed(1) + ' min'}
                   hint={'Latest ' + b.sampleSize + ' cases'}
                 />
                 <Stat label="Blocked claims" value={b.blockedClaimAttempts} hint={b.blockedNote} />
@@ -67,7 +67,7 @@ export default function Impact() {
                   <p className="mb-5 text-xs text-muted">
                     Fulfilled cases against registered cases · latest 6 months with activity
                   </p>
-                  {b.trend.slice(-6).map((r: any) => (
+                  {b.trend.filter((r: any) => r.cases > 0).slice(-6).map((r: any) => (
                     <div key={r.month} className="mb-4 text-sm">
                       <div className="flex justify-between">
                         <span>{r.month}</span>
@@ -83,7 +83,7 @@ export default function Impact() {
                       </div>
                     </div>
                   ))}
-                  {!b.trend.length && <Empty title="No activity yet" />}
+                  {!b.trend.some((r: any) => r.cases > 0) && <Empty title="No activity yet" />}
                 </Card>
                 <Card>
                   <SectionTitle>Available donors by group</SectionTitle>
@@ -106,8 +106,8 @@ export default function Impact() {
               <SectionTitle>Historical camps</SectionTitle>
               <Feed items={b.camps}>
                 {(c) => (
-                  <Row name={c.name} detail={c.date + ' · ' + c.importedDonors + ' imported donors'}>
-                    <Badge>{c.verifiedUnits} units</Badge>
+                  <Row name={c.name} detail={c.date + ' · ' + c.importedDonors + (c.importedDonors === 1 ? ' imported donor' : ' imported donors')}>
+                    <Badge>{c.verifiedUnits} {c.verifiedUnits === 1 ? 'unit' : 'units'}</Badge>
                   </Row>
                 )}
               </Feed>

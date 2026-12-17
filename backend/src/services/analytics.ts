@@ -1,3 +1,4 @@
+import { listCamps } from './camps';
 import { queryAll, query, batchGet } from '../lib/db';
 import { K } from '../lib/keys';
 import { BLOOD_GROUPS } from '@sahayog/shared';
@@ -186,7 +187,7 @@ export async function bloodline(actor: Actor) {
         (s, x) => s + (x.count ?? 0),
         0,
       );
-      const camps = (await queryAll<any>({ index: 'GSI1', pk: 'CAMPS' })).map((c) => ({
+      const camps = (await listCamps(actor)).map((c) => ({
         id: c.id,
         name: c.name,
         date: c.date,

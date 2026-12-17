@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { campInput, bloodBankInput, bloodBankContactInput, BLOOD_GROUPS, DONOR_CATEGORIES } from '@sahayog/shared';
-import { getItem, putItem, queryAll, query, tPut } from '../lib/db';
+import { QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { doc, table, getItem, putItem, queryAll, query, tPut } from '../lib/db';
 import { K, padTs } from '../lib/keys';
 import { badRequest, notFound, conflict } from '../lib/errors';
 import { newId } from '../lib/ids';
@@ -18,7 +19,31 @@ export async function createCamp(actor: Actor, input: z.infer<typeof campInput>)
   await putItem(item);
   return item;
 }
-export async function listCamps(actor: Actor) { requireModule(actor, 'BLOODLINE'); return (await queryAll<any>({ index: 'GSI1', pk: 'CAMPS', forward: false } as any)).reverse().map((c) => ({ id: c.id, name: c.name, date: c.date, venue: c.venue, bloodBank: c.bloodBank, verifiedUnits: c.verifiedUnits, importedDonors: c.importedDonors ?? 0 })); }
+// Each indexed donation is unique per camp and donor. Legacy camp headers have stale counts.
+async function campDonationCount(id: string) {
+  let total = 0;
+  let start: Record<string, any> | undefined;
+  do {
+    const page = await doc.send(new QueryCommand({
+      TableName: table(), IndexName: 'GSI1', Select: 'COUNT',
+      KeyConditionExpression: 'GSI1PK = :camp',
+      ExpressionAttributeValues: { ':camp': 'CAMP#' + id },
+      ExclusiveStartKey: start,
+    }));
+    total += page.Count ?? 0;
+    start = page.LastEvaluatedKey;
+  } while (start);
+  return total;
+}
+
+export async function listCamps(actor: Actor) {
+  requireModule(actor, 'BLOODLINE');
+  const rows = await queryAll<any>({ index: 'GSI1', pk: 'CAMPS', forward: false });
+  return Promise.all(rows.map(async c => ({
+    id: c.id, name: c.name, date: c.date, venue: c.venue, bloodBank: c.bloodBank,
+    verifiedUnits: c.verifiedUnits, importedDonors: await campDonationCount(c.id),
+  })));
+}
 
 export async function createBloodBank(actor: Actor, input: z.infer<typeof bloodBankInput>) {
   requireCoordinator(actor, 'BLOODLINE');
