@@ -29,3 +29,7 @@ Module membership stored on user record: `modules: ["BLOODLINE","WINTER"]`; COOR
 **Lock:** (none) → `CALL_LEASE` → `CONFIRMED` → (deleted on verify/withdraw/cancel); `CALL_LEASE` → (deleted on outcome ≠ agreed) or lease expiry → takeover.
 **Responder:** PENDING → ACCEPTED|DECLINED; ACCEPTED → WITHDRAWN.
 **Requirement:** SUBMITTED → APPROVED|REJECTED → PARTIALLY_FULFILLED → FULFILLED. **Task:** ASSIGNED → ACCEPTED → IN_PROGRESS → COMPLETED|CANCELLED.
+
+## Dashboard boundaries
+
+Only admins see the audit feed. Coordinators see permitted module aggregates. Volunteers use personal history and assigned cases. A registrant may inspect their submitted details, while responder workspace data requires coordinator permission or acceptance. Registry promotion requires recorded consent for future contact.
