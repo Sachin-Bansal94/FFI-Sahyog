@@ -20,7 +20,7 @@ export class AuthStack extends Stack {
     });
     this.client = this.userPool.addClient('Spa', {
       generateSecret: false,
-      authFlows: { userSrp: true },
+      authFlows: { userSrp: true, adminUserPassword: true }, // adminUserPassword needs IAM credentials; used only by bootstrap scripts
       preventUserExistenceErrors: true,
       accessTokenValidity: Duration.minutes(60),
       idTokenValidity: Duration.minutes(60),

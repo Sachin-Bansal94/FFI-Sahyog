@@ -1,18 +1,17 @@
-// Wipes the dedicated SAHAYOG TEST table before a run (never touches the production table).
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, ScanCommand, BatchWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { CreateTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 export default async function setup() {
-  const TABLE = 'SahayogTest';
-  if (process.env.TABLE_NAME && process.env.TABLE_NAME !== TABLE) throw new Error('Refusing to wipe a non-test table');
-  const doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' }));
-  let start: any;
-  do {
-    const r = await doc.send(new ScanCommand({ TableName: TABLE, ProjectionExpression: 'PK, SK', ExclusiveStartKey: start }));
-    const items = r.Items ?? [];
-    for (let i = 0; i < items.length; i += 25) {
-      let req: any = { [TABLE]: items.slice(i, i + 25).map((k) => ({ DeleteRequest: { Key: { PK: k.PK, SK: k.SK } } })) };
-      for (let a = 0; a < 6 && Object.keys(req).length; a++) { const w = await doc.send(new BatchWriteCommand({ RequestItems: req })); req = w.UnprocessedItems && Object.keys(w.UnprocessedItems).length ? w.UnprocessedItems : {}; }
-    }
-    start = r.LastEvaluatedKey;
-  } while (start);
+  const client = new DynamoDBClient({
+    region: 'ap-southeast-2', endpoint: 'http://127.0.0.1:18543',
+    credentials: { accessKeyId: 'localtest', secretAccessKey: 'localtest' }
+  });
+  const keys = (prefix: string) => [
+    { AttributeName: prefix + 'PK', KeyType: 'HASH' as const },
+    { AttributeName: prefix + 'SK', KeyType: 'RANGE' as const }
+  ];
+  // Never scan or wipe an existing table. Start a fresh in-memory instance for each run.
+  await client.send(new CreateTableCommand({
+    TableName: 'SahayogTest', BillingMode: 'PAY_PER_REQUEST', KeySchema: keys(''),
+    AttributeDefinitions: ['', 'GSI1', 'GSI2'].flatMap(keys).map(({ AttributeName }) => ({ AttributeName, AttributeType: 'S' })),
+    GlobalSecondaryIndexes: ['GSI1', 'GSI2'].map(IndexName => ({ IndexName, KeySchema: keys(IndexName), Projection: { ProjectionType: 'ALL' } }))
+  }));
 }

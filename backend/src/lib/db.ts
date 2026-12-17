@@ -2,7 +2,7 @@ import { DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dy
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, DeleteCommand, BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 
 export const table = () => process.env.TABLE_NAME!;
-export const doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.REGION ?? 'ap-southeast-2' }), { marshallOptions: { removeUndefinedValues: true } });
+export const doc = DynamoDBDocumentClient.from(new DynamoDBClient({ ...(process.env.VITEST ? { endpoint: "http://127.0.0.1:18543", credentials: { accessKeyId: "localtest", secretAccessKey: "localtest" } } : {}), region: process.env.REGION ?? 'ap-southeast-2' }), { marshallOptions: { removeUndefinedValues: true } });
 export type Item = Record<string, any>;
 export type Key = { PK: string; SK: string };
 

@@ -4,6 +4,7 @@ Winter-resilient humanitarian ops platform for Fast Forward India (IIT ISM Dhanb
 Source of truth: `docs/PRODUCT_SPEC.md`. Do not duplicate it here. Progress/resume point: `docs/PROGRESS.md`.
 
 ## Deadlines
+- Never add automated AI co-author trailers, including Claude, Codex, Anthropic or OpenAI. Preserve human attribution and disclose AI assistance in README.md and the submission writeup.
 Event window Dec 17 2026 08:00 IST → Dec 20 midnight IST. Internal target Dec 20 20:00 IST. Demo video ≤ 3 min (YouTube, public/unlisted, AWS must be visible). Writeup must list AI tools used. Commit history must be genuine and within event dates.
 
 ## Layout

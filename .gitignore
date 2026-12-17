@@ -18,3 +18,14 @@ test-results/
 data/real/
 *.real.csv
 cdk-outputs.json
+
+.demo-secrets.json
+*.otpauth.txt
+*.tsbuildinfo
+infrastructure/bin/*.js
+infrastructure/bin/*.d.ts
+infrastructure/lib/*.js
+infrastructure/lib/*.d.ts
+*.key
+*.p12
+*.pfx
