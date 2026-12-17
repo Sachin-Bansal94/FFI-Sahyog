@@ -33,8 +33,9 @@ export async function createDonorRecord(actor: { id: string }, input: { name: st
   const id = newId(); const t = now();
   const item: any = { ...K.donor(id), kind: 'DONOR', id, name: input.name, phone, phoneLast4: phoneLast4(phone), phoneHmac: hmac, bloodGroup: input.bloodGroup, category: input.category, sources: input.source ? [input.source] : [], locality: input.locality, city: input.city ?? 'Dhanbad', availability: input.availability ?? 'UNKNOWN', availabilityUpdatedAt: iso(t), departureDate: input.departureDate, expectedReturnDate: input.expectedReturnDate, consent: input.consent ?? false, optOut: false, totalDonations: 0, recentContacts: [], registryStatus: opts.registryStatus, createdBy: actor.id, updatedBy: actor.id, createdAt: iso(t), updatedAt: iso(t), synthetic: opts.synthetic ?? true };
   Object.assign(item, gsi(item));
-  const r = await transact([tPut(item, 'attribute_not_exists(PK)'), tPut({ ...K.ident(hmac, id), kind: 'IDENT', donorId: id }, 'attribute_not_exists(PK)'), auditOp(actor, 'DONOR_CREATED', `DONOR#${id}`, { registryStatus: opts.registryStatus })]);
-  if (!r.ok) throw conflict('CONFLICT', 'Could not create donor');
+  // IDKEY guard: concurrent creations of the same person (same phone + same name) cannot both succeed
+  const r = await transact([tPut(item, 'attribute_not_exists(PK)'), tPut({ ...K.ident(hmac, id), kind: 'IDENT', donorId: id }, 'attribute_not_exists(PK)'), tPut({ PK: `IDKEY#${hmac}:${normName(input.name)}`, SK: 'v1', kind: 'IDKEY', donorId: id }, 'attribute_not_exists(PK)'), auditOp(actor, 'DONOR_CREATED', `DONOR#${id}`, { registryStatus: opts.registryStatus })]);
+  if (!r.ok) throw conflict('DUPLICATE_DONOR', 'A donor with this identity was created concurrently');
   return item;
 }
 
