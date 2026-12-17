@@ -171,6 +171,7 @@ try {
     quantity: 5,
   });
   await action(a, 'Approve requirement');
+  await a.getByText('5 recommended', { exact: true }).waitFor();
   await action(a, 'Reserve stock', { quantity: 4 });
   await a.goto(origin + '/winter/tasks');
   await action(a, 'Assign task', { assigneeId: { label: 'Demo Volunteer' } });
