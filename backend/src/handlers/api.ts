@@ -5,7 +5,7 @@ import { AppError, badRequest, notFound, forbidden } from '../lib/errors';
 import { log } from '../lib/log';
 import { getItem, queryAll, query } from '../lib/db';
 import { K } from '../lib/keys';
-import { getActor, requireAdmin, isCoordinator, isAdmin, type Actor, auditOp } from '../services/common';
+import { getActor, requireModule, requireAdmin, isCoordinator, isAdmin, type Actor, auditOp } from '../services/common';
 import { rateLimit } from '../lib/ratelimit';
 import * as users from '../services/users';
 import * as duty from '../services/duty';
@@ -35,7 +35,7 @@ add('POST', '/users/{id}/reactivate', ({ actor, params }) => users.setUserActive
 add('GET', '/volunteers', async ({ actor }) => { if (actor.role === 'VOLUNTEER') throw forbidden(); return (await users.listUsers(actor)).filter((u) => u.status === 'ACTIVE').map((u) => ({ id: u.id, name: u.name, role: u.role })); });
 // Settings & audit
 add('GET', '/settings', async ({ actor }) => { requireAdmin(actor); return { ...(await getSettings()), demoMode: process.env.DEMO_MODE === 'true' }; });
-add('PUT', '/settings', async ({ actor, body }) => { requireAdmin(actor); const v = parse(z.object({ escalationMinutes: z.number().int().min(1).max(240), leaseMinutes: z.number().int().min(1).max(60), donationIntervalDays: z.number().int().min(30).max(365), declinedCooldownDays: z.number().int().min(0).max(365) }).partial(), body); const cur = await getSettings(); await putItem({ PK: 'ORG', SK: 'SETTINGS', values: { ...cur, ...v } }); return { ...cur, ...v }; });
+add('PUT', '/settings', async ({ actor, body }) => { requireAdmin(actor); const v = parse(z.object({ escalationMinutes: z.number().int().min(60).max(240), leaseMinutes: z.number().int().min(1).max(60), donationIntervalDays: z.number().int().min(30).max(365), declinedCooldownDays: z.number().int().min(0).max(365) }).partial(), body); const cur = await getSettings(); await putItem({ PK: 'ORG', SK: 'SETTINGS', values: { ...cur, ...v } }); return { ...cur, ...v }; });
 add('GET', '/audit', async ({ actor }) => { requireAdmin(actor); return (await query<any>({ pk: `AUDIT#${new Date().toISOString().slice(0, 7)}`, forward: false, limit: 100 })).items.map((a) => ({ at: a.at, actor: a.actorName, action: a.action, target: a.target })); });
 // Duty
 add('GET', '/duty', async ({ actor, q }) => { if (actor.role === 'VOLUNTEER' && !actor.modules.includes('BLOODLINE')) throw forbidden(); return duty.listDuty(q.from ?? istDate(), Math.min(21, Number(q.days ?? 14))); });
@@ -58,8 +58,10 @@ add('GET', '/cases/{id}', async ({ actor, params }) => {
   S.MODULES; const c = await getItem(K.case(params.id!)); if (!c) throw notFound('Case not found');
   if (!actor.modules.includes('BLOODLINE') && !isAdmin(actor)) throw forbidden();
   const priv = await cases.canViewPrivate(actor, c);
-  const base: any = { case: cases.caseSummary(c), canViewPrivate: priv, myResponse: (await getItem(K.resp(c.id, actor.id)))?.status ?? null, isCoordinator: isCoordinator(actor, 'BLOODLINE') };
-  if (priv) { base.private = cases.casePrivate(c); base.workspace = await res.workspace(actor, c.id, c); }
+  const myResponse = (await getItem(K.resp(c.id, actor.id)))?.status ?? null;
+  if (!priv && !myResponse) throw forbidden();
+  const base: any = { case: cases.caseSummary(c), canViewPrivate: priv, myResponse, isCoordinator: isCoordinator(actor, 'BLOODLINE') };
+  if (priv) { base.private = cases.casePrivate(c); if (base.isCoordinator || myResponse === 'ACCEPTED') base.workspace = await res.workspace(actor, c.id, c); }
   return base;
 });
 add('POST', '/cases/{id}/accept', ({ actor, params }) => cases.acceptCase(actor, params.id!));
@@ -90,13 +92,13 @@ add('POST', '/camps', ({ actor, body }) => camps.createCamp(actor, parse(S.campI
 add('POST', '/camps/{id}/import', async ({ actor, params, body, q }) => { await rateLimit(actor.id, 'import', 10); return camps.importCampCsv(actor, params.id!, parse(z.object({ csv: z.string().max(1_500_000) }), body).csv, q.dryRun !== 'false'); });
 // Notifications
 add('GET', '/notifications', ({ actor }) => camps.listNotifications(actor));
-add('POST', '/notifications/{id}/read', async ({ actor, params }) => { await camps.markRead(actor, decodeURIComponent(params.id!)); return { ok: true }; });
+add('POST', '/notifications/{id}/read', async ({ actor, params }) => { await camps.markRead(actor, params.id!); return { ok: true }; });
 // Analytics
 add('GET', '/analytics/overview', ({ actor }) => an.overview(actor));
 add('GET', '/analytics/bloodline', ({ actor }) => an.bloodline(actor));
 add('GET', '/analytics/readiness', ({ actor }) => an.readiness(actor));
 add('GET', '/analytics/winter', ({ actor }) => an.winterDash(actor));
-add('GET', '/analytics/impact', ({ actor, q }) => { const to = q.to ?? new Date().toISOString().slice(0, 10); const from = q.from ?? new Date(Date.parse(to) - 30 * 86400000).toISOString().slice(0, 10); return an.impact(actor, from, to); });
+add('GET', '/analytics/impact', ({ actor, q }) => { const to = parse(z.string().date(), q.to ?? istDate()); const from = parse(z.string().date(), q.from ?? new Date(Date.parse(to) - 29 * 86400000).toISOString().slice(0, 10)); if (from > to) throw badRequest('Invalid date range'); return an.impact(actor, from, to); });
 add('GET', '/analytics/personal', ({ actor }) => an.personal(actor));
 // Winter
 add('GET', '/winter/communities', ({ actor }) => winter.listCommunities(actor));
@@ -123,6 +125,10 @@ const COORD_BLOOD = [/^POST \/donors$/, /^PATCH \/donors\/[^/]+$/, /^POST \/dono
 const COORD_WINTER = [/^POST \/winter\/(communities|inventory|reserve)/, /^POST \/winter\/requirements\/[^/]+\/[^/]+\/approve$/, /^POST \/winter\/tasks\/[^/]+\/(assign|cancel|verify)$/];
 function precheck(actor: Actor, method: string, path: string) {
   const k = `${method} ${path}`;
+  if (/^\/(cases|duty|donors|review|blood-banks|camps)(\/|$)/.test(path)) requireModule(actor, 'BLOODLINE');
+  if (path.startsWith('/winter/')) requireModule(actor, 'WINTER');
+  if (k === 'GET /users') requireAdmin(actor);
+  if (actor.role === 'VOLUNTEER' && (k === 'GET /cases' || k === 'GET /cases/escalated')) throw forbidden();
   if (/^(POST|PATCH) \/users/.test(k) || /^(GET|PUT) \/(settings|audit)$/.test(k)) requireAdmin(actor);
   if (COORD_BLOOD.some((r) => r.test(k)) && !isCoordinator(actor, 'BLOODLINE')) throw forbidden('Coordinator permission required');
   if (COORD_WINTER.some((r) => r.test(k)) && !isCoordinator(actor, 'WINTER')) throw forbidden('Coordinator permission required');

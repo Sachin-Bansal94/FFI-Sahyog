@@ -84,7 +84,7 @@ export async function acceptCase(actor: Actor, caseId: string) {
     if (!resp && !isCoordinator(actor, 'BLOODLINE')) throw forbidden('You were not notified for this case; ask a coordinator to assign you');
     if (resp?.status === 'ACCEPTED') return { alreadyAccepted: true };
     const respPut = tPut({ ...K.resp(caseId, actor.id), kind: 'RESPONDER', caseId, userId: actor.id, userName: actor.name, status: 'ACCEPTED', notifiedAt: resp?.notifiedAt ?? iso(), respondedAt: iso(), GSI1PK: `USER#${actor.id}`, GSI1SK: `RESP#${caseId}` },
-      resp ? '#s <> :acc' : 'attribute_not_exists(PK)', { '#s': 'status' }, { ':acc': 'ACCEPTED' });
+      resp ? '#s <> :acc' : 'attribute_not_exists(PK)', resp ? { '#s': 'status' } : undefined, resp ? { ':acc': 'ACCEPTED' } : undefined);
     const r = await transact([respPut,
       tUpdate(K.case(caseId), 'SET acceptedCount = acceptedCount + :one, #s = :active, GSI1PK = :g1', '#s IN (:aw, :active)', { '#s': 'status' }, { ':one': 1, ':active': 'ACTIVE', ':aw': 'AWAITING_RESPONSE', ':g1': 'CSTATUS#ACTIVE' }),
       activityOp(caseId, 'ACCEPTED', `${actor.name} accepted the case`, actor.id)]);

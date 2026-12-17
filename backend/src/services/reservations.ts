@@ -37,8 +37,8 @@ export async function claimDonor(actor: Actor, caseId: string, donorId: string) 
   const ops = [
     tCheck(K.case(caseId), ACTIVE_COND, { '#s': 'status' }, ACTIVE_VALS),
     isCoordinator(actor, 'BLOODLINE') ? tCheck(K.user(actor.id), '#s = :act', { '#s': 'status' }, { ':act': 'ACTIVE' }) : tCheck(K.resp(caseId, actor.id), '#s = :acc', { '#s': 'status' }, { ':acc': 'ACCEPTED' }),
-    tCheck(K.donor(donorId), 'attribute_exists(PK) AND consent = :true AND optOut = :false AND NOT (availability IN (:away, :temp)) AND (attribute_not_exists(cooldownUntil) OR cooldownUntil <= :now) AND (attribute_not_exists(deferredUntil) OR deferredUntil <= :now) AND (attribute_not_exists(eligibleFrom) OR eligibleFrom <= :now)', undefined,
-      { ':true': true, ':false': false, ':away': 'AWAY', ':temp': 'TEMPORARILY_UNAVAILABLE', ':now': t }),
+    tCheck(K.donor(donorId), 'attribute_exists(PK) AND (registryStatus = :permanent OR referralCaseId = :referral) AND consent = :true AND optOut = :false AND NOT (availability IN (:away, :temp)) AND (attribute_not_exists(cooldownUntil) OR cooldownUntil <= :now) AND (attribute_not_exists(deferredUntil) OR deferredUntil <= :now) AND (attribute_not_exists(eligibleFrom) OR eligibleFrom <= :now)', undefined,
+      { ':permanent': 'PERMANENT', ':referral': caseId, ':true': true, ':false': false, ':away': 'AWAY', ':temp': 'TEMPORARILY_UNAVAILABLE', ':now': t }),
     tPut({ ...K.lock(donorId), kind: 'DLOCK', donorId, caseId, volunteerId: actor.id, volunteerName: actor.name, claimId, state: 'CALL_LEASE', leaseExpiresAt, version: (existing?.version ?? 0) + 1, createdAt: iso(t), GSI1PK: `LOCKCASE#${caseId}`, GSI1SK: donorId },
       'attribute_not_exists(PK) OR (#st = :lease AND leaseExpiresAt < :now)', { '#st': 'state' }, { ':lease': 'CALL_LEASE', ':now': t }),
     tPut({ ...K.claim(caseId, donorId, claimId), kind: 'CLAIM', caseId, donorId, claimId, volunteerId: actor.id, volunteerName: actor.name, state: 'CALLING', createdAt: iso(t), source: 'REGISTRY' }),
@@ -174,7 +174,7 @@ export async function registerExternalDonor(actor: Actor, caseId: string, input:
     if (existing && existing.bloodGroup !== input.bloodGroup) throw conflict('GROUP_MISMATCH', 'Registry records a different blood group for this person; a coordinator must resolve it');
     // linking an existing registry donor requires their registry consent state to permit contact for this emergency
   } else {
-    const d = await createDonorRecord(actor, { name: input.name, phone, bloodGroup: input.bloodGroup, category: 'EXTERNAL', availability: input.available ? 'AVAILABLE' : 'UNKNOWN', consent: input.willing, source: `external:${input.source}` }, { registryStatus: 'CASE_ONLY' });
+    const d = await createDonorRecord(actor, { name: input.name, phone, bloodGroup: input.bloodGroup, category: 'EXTERNAL', availability: input.available ? 'AVAILABLE' : 'UNKNOWN', consent: input.willing, source: `external:${input.source}` }, { registryStatus: 'CASE_ONLY', referralCaseId: caseId, futureConsent: input.futureConsent });
     donorId = d.id;
     await putItem({ PK: `CASE#${caseId}`, SK: `EXT#${donorId}`, kind: 'EXTERNAL', donorId, caseId, source: input.source, reportedGroup: input.bloodGroup, willing: input.willing, available: input.available, futureConsent: input.futureConsent, registeredBy: actor.id, registeredByName: actor.name, createdAt: iso() });
   }
@@ -188,8 +188,9 @@ export async function approveExternalForRegistry(actor: Actor, donorId: string) 
   if (!isCoordinator(actor, 'BLOODLINE')) throw forbidden();
   const d = await getItem(K.donor(donorId));
   if (!d || d.registryStatus !== 'CASE_ONLY') throw badRequest('Donor is not a pending external donor');
+  if (!d.futureConsent || d.optOut) throw forbidden('Explicit consent for future contact is required');
   await updateItem(K.donor(donorId), 'SET registryStatus = :p, consent = :c, GSI1PK = :g1, GSI1SK = :g1s, GSI2PK = :g2, GSI2SK = :g2s, updatedBy = :by', undefined,
-    { ':p': 'PERMANENT', ':c': true, ':g1': `BG#${d.bloodGroup}`, ':g1s': `${d.availability}#${donorId}`, ':g2': 'CAT#EXTERNAL', ':g2s': donorId, ':by': actor.id, ':cur': 'CASE_ONLY' }, 'registryStatus = :cur');
+    { ':p': 'PERMANENT', ':c': true, ':g1': `BG#${d.bloodGroup}`, ':g1s': `${d.availability}#${donorId}`, ':g2': 'CAT#EXTERNAL', ':g2s': donorId, ':by': actor.id, ':cur': 'CASE_ONLY' }, 'registryStatus = :cur AND futureConsent = :c AND optOut <> :c');
   return { approved: true };
 }
 
@@ -207,7 +208,7 @@ export async function workspace(actor: Actor, caseId: string, c: any) {
   const donors = new Map((await batchGet<any>(locks.map((l) => K.donor(l.donorId)))).map((d) => [d.id, d]));
   const coord = isCoordinator(actor, 'BLOODLINE');
   const claims = locks.map((l) => { const d = donors.get(l.donorId); const mine = l.volunteerId === actor.id; return { donorId: l.donorId, claimId: mine || coord ? l.claimId : undefined, state: l.state, volunteerId: l.volunteerId, volunteerName: l.volunteerName, leaseExpiresAt: l.leaseExpiresAt, donor: d ? { name: d.name, bloodGroup: d.bloodGroup, category: d.category, phone: mine || coord ? d.phone : undefined } : undefined, mine }; });
-  return { claims, responders: responders.map((r) => ({ userId: r.userId, userName: r.userName, status: r.status, respondedAt: r.respondedAt })), activity: activity.items.map((a: any) => ({ at: a.at, type: a.type, text: a.text })), bankContacts: banks, externalDonors: ext.map((e) => ({ donorId: e.donorId, source: e.source, willing: e.willing, registeredByName: e.registeredByName })) };
+  return { claims, responders: responders.map((r) => ({ userId: r.userId, userName: r.userName, status: r.status, respondedAt: r.respondedAt })), activity: activity.items.map((a: any) => ({ at: a.at, type: a.type, text: a.text })), bankContacts: banks, externalDonors: ext.map((e) => ({ donorId: e.donorId, source: e.source, willing: e.willing, futureConsent: coord && e.futureConsent, registeredByName: e.registeredByName })) };
 }
 
 export async function recommendations(actor: Actor, c: any, limit = 25) {

@@ -1,9 +1,10 @@
-/** Seeds SYNTHETIC demo data into the deployed table. Phone numbers use the non-routable +91000000xxxx range. Run once (marker item guards re-runs; pass --force to repeat). */
+import { checkFixture } from './lib/fixtures';
+/** Seeds SYNTHETIC demo data into the deployed table. Phone numbers use the non-routable +91000000xxxx range. Run once (marker item guards re-runs including partial runs). */
 import { ENV, loadSecrets } from './env';
 import { getItem, putItem, queryAll, updateItem } from '../backend/src/lib/db';
 import { K } from '../backend/src/lib/keys';
 import { setNow, istDate } from '../backend/src/lib/clock';
-import { setEffects, type Actor } from '../backend/src/services/common';
+import { setEffects, getActor, isCoordinator, type Actor } from '../backend/src/services/common';
 import { createBloodBank, createCamp, importCampCsv } from '../backend/src/services/camps';
 import { createDonor } from '../backend/src/services/donors';
 import { assignDuty } from '../backend/src/services/duty';
@@ -14,10 +15,19 @@ void ENV;
 setEffects({ createSchedule: async () => undefined, cognitoCreate: async () => 'x', cognitoSetEnabled: async () => undefined, invokeMailer: async () => undefined });
 
 const sec = loadSecrets();
-const actor = (k: string): Actor => ({ id: sec[k].sub, email: sec[k].email, name: ({ admin: 'Demo Admin', coordBlood: 'Meera Coordinator', coordWinter: 'Kabir Coordinator', vol1: 'Aarav Volunteer', vol2: 'Diya Volunteer', vol3: 'Ishaan Volunteer' } as any)[k], role: sec[k].role, modules: (({ admin: ['BLOODLINE', 'WINTER'], coordBlood: ['BLOODLINE'], coordWinter: ['WINTER'], vol1: ['BLOODLINE', 'WINTER'], vol2: ['BLOODLINE'], vol3: ['BLOODLINE', 'WINTER'] } as any)[k]), status: 'ACTIVE' });
-const [admin, cb, cw, v1, v2, v3] = ['admin', 'coordBlood', 'coordWinter', 'vol1', 'vol2', 'vol3'].map(actor) as Actor[];
-
-if ((await getItem({ PK: 'ORG', SK: 'SEEDED' })) && !process.argv.includes('--force')) { console.log('Already seeded (use --force)'); process.exit(0); }
+const keys = ['admin', 'coordBlood', 'coordWinter', 'vol1', 'vol2', 'vol3'];
+const [admin, cb, cw, v1, v2, v3] = await Promise.all(keys.map(async k => {
+  const fixture = sec[k];
+  checkFixture(k,fixture);
+  const actor = await getActor(fixture.sub);
+  if (actor.email !== fixture.email || actor.role !== fixture.role) throw new Error('Demo profile mismatch');
+  return actor;
+}));
+if (new Set(keys.map(k => sec[k].sub)).size !== keys.length || admin.role !== 'ADMIN' ||
+    !isCoordinator(cb, 'BLOODLINE') || !isCoordinator(cw, 'WINTER')) throw new Error('Invalid demo team');
+// Fail closed on previous or concurrent runs, including a partially completed seed.
+await putItem({PK:'ORG', SK:'SEEDED', synthetic:true, state:'STARTED', at:new Date().toISOString()},
+  {expr:'attribute_not_exists(PK)'});
 let seq = 1000; const phone = () => `+91000000${String(seq++).padStart(4, '0')}`;
 const FIRST = ['Aarav', 'Vivaan', 'Aditya', 'Sai', 'Arjun', 'Krish', 'Ishaan', 'Rohan', 'Kabir', 'Dev', 'Ananya', 'Diya', 'Meera', 'Isha', 'Kavya', 'Riya', 'Saanvi', 'Tara', 'Nisha', 'Pooja', 'Imran', 'Farhan', 'Zoya', 'Harpreet', 'Joseph'];
 const LAST = ['Sharma', 'Verma', 'Singh', 'Kumar', 'Gupta', 'Mishra', 'Das', 'Roy', 'Patel', 'Khan', 'Nair', 'Reddy', 'Yadav', 'Thakur', 'Sinha', 'Mahato'];
@@ -99,5 +109,5 @@ for (const s of [{ category: 'BLANKET', size: 'NA', quantity: 80 }, { category: 
 const line = (await W.listRequirements(cw, 'APPROVED'))[2]!.lines[1]!; // notebooks
 const { taskId } = await W.reserveStock(cw, { requirementId: '', communityId: comms[2].id, lineId: line.lineId, category: 'NOTEBOOK', size: 'NA', condition: 'GOOD', quantity: 60, assigneeId: v3.id } as any);
 await W.acceptTask(v3, taskId); await W.recordDistribution(v3, taskId, 60); await W.completeTask(v3, taskId); await W.verifyTask(cw, taskId);
-await putItem({ PK: 'ORG', SK: 'SEEDED', at: new Date().toISOString(), synthetic: true });
+await putItem({ PK: 'ORG', SK: 'SEEDED', state: 'COMPLETE', at: new Date().toISOString(), synthetic: true });
 console.log('SEED COMPLETE'); void admin;

@@ -13,15 +13,7 @@ import { K } from '../backend/src/lib/keys';
 import { iso } from '../backend/src/lib/clock';
 
 const cog = new CognitoIdentityProviderClient({ region: ENV.region });
-const USERS = [
-  { key: 'admin', email: 'demo.admin@sahayog-demo.example', name: 'Demo Admin', role: 'ADMIN', modules: ['BLOODLINE', 'WINTER'] },
-  { key: 'coordBlood', email: 'demo.coord.bloodline@sahayog-demo.example', name: 'Meera Coordinator', role: 'COORDINATOR', modules: ['BLOODLINE'] },
-  { key: 'coordWinter', email: 'demo.coord.winter@sahayog-demo.example', name: 'Kabir Coordinator', role: 'COORDINATOR', modules: ['WINTER'] },
-  { key: 'vol1', email: 'demo.volunteer1@sahayog-demo.example', name: 'Aarav Volunteer', role: 'VOLUNTEER', modules: ['BLOODLINE', 'WINTER'] },
-  { key: 'vol2', email: 'demo.volunteer2@sahayog-demo.example', name: 'Diya Volunteer', role: 'VOLUNTEER', modules: ['BLOODLINE'] },
-  { key: 'vol3', email: 'demo.volunteer3@sahayog-demo.example', name: 'Ishaan Volunteer', role: 'VOLUNTEER', modules: ['BLOODLINE', 'WINTER'] },
-] as const;
-
+import { USERS } from './lib/fixtures';
 const pw = () => 'Sy1!' + randomBytes(12).toString('base64url') + 'aZ9#';
 async function enrollTotp(email: string, password: string) {
   const a = await cog.send(new AdminInitiateAuthCommand({ UserPoolId: ENV.userPoolId, ClientId: ENV.clientId, AuthFlow: 'ADMIN_USER_PASSWORD_AUTH', AuthParameters: { USERNAME: email, PASSWORD: password } }));
@@ -35,6 +27,7 @@ async function enrollTotp(email: string, password: string) {
 }
 
 const secrets = loadSecrets(); let adminCounted = false;
+if (!USERS.every(u => /demo|synthetic|test/i.test(u.email))) throw new Error('Expected demo accounts');
 for (const u of USERS) {
   if (secrets[u.key]?.sub) { console.log('exists', u.key); continue; }
   const password = pw();

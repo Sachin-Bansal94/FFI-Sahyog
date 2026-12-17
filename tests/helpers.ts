@@ -15,8 +15,8 @@ setEffects({
   invokeMailer: async () => undefined,
 });
 
-export async function mkUser(role: Actor['role'], modules: Actor['modules'] = ['BLOODLINE'], name?: string, countAdmin = false): Promise<Actor> {
-  const id = newId(); const nm = name ?? `${role.toLowerCase()}-${id.slice(-4)}`;
+export async function mkUser(role: Actor['role'], modules: Actor['modules'] = ['BLOODLINE'], name?: string, countAdmin = false, id = newId()): Promise<Actor> {
+  const nm = name ?? `${role.toLowerCase()}-${id.slice(-4)}`;
   await putItem({ ...K.user(id), kind: 'USER', id, email: `${id}@example.invalid`, name: nm, role, modules, status: 'ACTIVE', version: 1, createdAt: iso(), GSI1PK: `ROLE#${role}`, GSI1SK: nm.toLowerCase() });
   if (role === 'ADMIN' && countAdmin) await updateItem(K.adminCount, 'ADD activeAdmins :one', undefined, { ':one': 1 });
   return { id, email: `${id}@example.invalid`, name: nm, role, modules, status: 'ACTIVE' };
