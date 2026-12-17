@@ -1,0 +1,17 @@
+{
+  "name": "ffi-sahayog",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["shared", "backend", "infrastructure", "frontend"],
+  "scripts": {
+    "build": "npm run build -w frontend",
+    "typecheck": "tsc -b shared backend infrastructure && npm run typecheck -w frontend",
+    "test": "vitest run",
+    "cdk": "npm run cdk -w infrastructure --"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "@types/node": "^22.10.0"
+  }
+}

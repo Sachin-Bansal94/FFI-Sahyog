@@ -17,3 +17,4 @@ test-results/
 # Never commit real donor/patient data
 data/real/
 *.real.csv
+cdk-outputs.json
