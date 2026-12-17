@@ -4,4 +4,4 @@ FFI Sahayog supports emergency blood coordination and winter essentials distribu
 
 ## AI assistance
 
-Claude Code assisted with product planning, architecture, AWS infrastructure, backend implementation, tests and frontend development. OpenAI Codex assisted with repository review, local testing, deployment checks, documentation Git history maintenance, security fixes, API integration, frontend implementation and browser verification.
+Claude Code assisted with product planning, architecture, AWS infrastructure, backend implementation, tests and frontend development. OpenAI Codex assisted with repository review, local testing, deployment checks, documentation, Git history maintenance, security fixes, API integration, frontend implementation and browser verification.
