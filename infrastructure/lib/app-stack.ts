@@ -79,6 +79,11 @@ export class AppStack extends Stack {
     const authorizer = new HttpJwtAuthorizer('Jwt', `https://cognito-idp.${this.region}.amazonaws.com/${p.userPool.userPoolId}`, { jwtAudience: [p.userPoolClient.userPoolClientId] });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration: new HttpLambdaIntegration('Health', api) });
     httpApi.addRoutes({ path: '/{proxy+}', methods: [HttpMethod.ANY], integration: new HttpLambdaIntegration('Api', api), authorizer });
+    // ANY also captures browser preflights. Only OPTIONS may bypass JWT verification.
+    httpApi.addRoutes({
+      path: '/{proxy+}', methods: [HttpMethod.OPTIONS],
+      integration: new HttpLambdaIntegration('Preflight', api),
+    });
     const stage = httpApi.defaultStage!.node.defaultChild as import('aws-cdk-lib/aws-apigatewayv2').CfnStage;
     stage.defaultRouteSettings = { throttlingBurstLimit: 50, throttlingRateLimit: 25 };
 

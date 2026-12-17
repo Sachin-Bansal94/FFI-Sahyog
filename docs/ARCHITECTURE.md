@@ -36,3 +36,7 @@ The frontend reads public CDK outputs at build time. Cognito supplies the ID tok
 Authenticated writes and analytics use conditional DynamoDB counters with fixed windows. Claims, user provisioning, CSV imports and external referrals also have dedicated buckets. Case-only referrals carry the originating case ID. Registry promotion requires explicit future-contact consent and no opt-out.
 
 See TESTING.md for local verification boundaries and DEPLOYMENT.md for Sydney release steps.
+
+## Browser preflight
+
+The authenticated ANY proxy covers application requests. An explicit OPTIONS route on the same API allows the browser to negotiate CORS without sending a token. The API handler returns an empty 204 for preflight. API Gateway manages allowed origins and headers. The route uses the same Lambda and has an invocation permission for the existing API proxy.

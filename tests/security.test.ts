@@ -70,3 +70,11 @@ it('prevents a case-only referral from being claimed on a different case', async
   const d = await mkDonor({ registryStatus: 'CASE_ONLY' });
   await expect(claimDonor(coordinator, c.id, d.id)).rejects.toMatchObject({ code: 'DONOR_NOT_CONTACTABLE' });
 });
+
+it('allows empty browser preflights while protecting application requests', async () => {
+  const { handler } = await import('../backend/src/handlers/api');
+  const request = (method: string) =>
+    handler({ rawPath: '/me', requestContext: { http: { method } } } as any);
+  await expect(request('OPTIONS')).resolves.toEqual({ statusCode: 204, body: '' });
+  await expect(request('GET')).resolves.toMatchObject({ statusCode: 401 });
+});

@@ -139,6 +139,7 @@ const json = (status: number, body: unknown): APIGatewayProxyResultV2 => ({ stat
 export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
   const method = event.requestContext.http.method; const path = event.rawPath.replace(/\/+$/, '') || '/';
   try {
+    if (method === 'OPTIONS') return { statusCode: 204, body: '' };
     if (path === '/health') return json(200, { ok: true, service: 'sahayog-api', demoMode: process.env.DEMO_MODE === 'true' });
     const route = routes.find((r) => r.method === method && r.re.test(path));
     if (!route) throw notFound('Route not found');
