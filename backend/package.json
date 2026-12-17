@@ -1,3 +1,21 @@
-{ "name": "@sahayog/backend", "version": "0.1.0", "private": true, "type": "module",
-  "dependencies": { "@sahayog/shared": "*", "@aws-sdk/client-dynamodb": "^3.700.0", "@aws-sdk/lib-dynamodb": "^3.700.0", "@aws-sdk/client-cognito-identity-provider": "^3.700.0", "@aws-sdk/client-scheduler": "^3.700.0", "@aws-sdk/client-sesv2": "^3.700.0", "@aws-sdk/client-ssm": "^3.700.0", "zod": "^3.24.1" },
-  "devDependencies": { "@types/aws-lambda": "^8.10.145" } }
+{
+  "name": "@sahayog/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.700.0",
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/client-scheduler": "^3.700.0",
+    "@aws-sdk/client-secrets-manager": "^3.1192.0",
+    "@aws-sdk/client-sesv2": "^3.700.0",
+    "@aws-sdk/client-ssm": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "@sahayog/shared": "*",
+    "zod": "^3.24.1",
+    "@aws-sdk/client-lambda": "^3.700.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145"
+  }
+}
