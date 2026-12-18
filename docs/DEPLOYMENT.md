@@ -14,3 +14,7 @@ npm.cmd run cdk -- diff --all --method=template --no-color
 ```
 
 The script guard verifies the Sydney Lambda configuration, expected account, table ARN, pool, client and demo mode. Bootstrap and seeding are separate privileged actions. Do not run them for a normal release. Seed refuses a second or interrupted run. The retired wipe and partial cleanup commands refuse all writes.
+
+## Current deployment
+
+The active environment is [Amplify main](https://main.d2nb65wgdmcf2d.amplifyapp.com) in ap-southeast-2. Manual ZIP uploads must have forward-slash entry paths and index.html at the root. Verify the served asset content against the release and repeat the OPTIONS preflight test in TESTING.md. See RELEASE.md for the December 17 checks.
