@@ -6,10 +6,10 @@ import { K, padTs } from '../lib/keys';
 import { badRequest, notFound, conflict } from '../lib/errors';
 import { newId } from '../lib/ids';
 import { iso, now } from '../lib/clock';
-import { normalizePhone, normName, phoneHmac, maskPhone } from '../lib/phone';
+import { normalizePhone, normName, maskPhone } from '../lib/phone';
 import { auditOp, requireCoordinator, requireModule, type Actor } from './common';
 import { createDonorRecord, resolveIdentity, recordHistoricalDonation } from './donors';
-import { parseCsv } from './csv';
+import { readCampCsv } from '@sahayog/shared';
 import { activityOp, requireResponder } from './cases';
 
 export async function createCamp(actor: Actor, input: z.infer<typeof campInput>) {
@@ -74,26 +74,34 @@ export async function importCampCsv(actor: Actor, campId: string, csv: string, d
   requireCoordinator(actor, 'BLOODLINE');
   const camp = await getItem({ PK: `CAMP#${campId}`, SK: 'META' });
   if (!camp) throw notFound('Camp not found');
-  const rows = parseCsv(csv);
-  if (rows.length < 2) throw badRequest('CSV needs a header row and at least one data row');
-  if (rows.length > 2001) throw badRequest('Import limited to 2000 rows at a time');
-  const header = rows[0]!.map((h) => h.trim().toLowerCase());
-  for (const need of ['name', 'phone', 'blood_group']) if (!header.includes(need)) throw badRequest(`Missing required column: ${need}`);
+  let data;
+  try { data = readCampCsv(csv); }
+  catch (error) { throw badRequest((error as Error).message); }
+  const { rows, header } = data;
   const col = (r: string[], n: string) => (r[header.indexOf(n)] ?? '').trim();
   const sum: ImportSummary = { rows: rows.length - 1, created: 0, matched: 0, donationsRecorded: 0, donationsAlreadyRecorded: 0, ambiguous: 0, invalid: [], dryRun };
   const campTs = Date.parse(camp.date + 'T00:00:00Z');
-  const seenNew = new Set<string>();
+  const seen = new Map<string, string>();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i]!; const rn = i + 1;
     try {
+      if (r.length !== header.length) throw Error('Column count differs from header');
       const name = col(r, 'name'); const bg = col(r, 'blood_group').toUpperCase();
       if (!name) throw new Error('name is required');
       if (!(BLOOD_GROUPS as readonly string[]).includes(bg)) throw new Error('invalid blood_group');
       let phone: string; try { phone = normalizePhone(col(r, 'phone')); } catch { throw new Error('invalid phone'); }
       const dd = col(r, 'donation_date'); let at = campTs;
-      if (dd) { if (!DATE.test(dd) || Number.isNaN(Date.parse(dd))) throw new Error('donation_date must be YYYY-MM-DD'); at = Date.parse(dd + 'T00:00:00Z'); if (at > now()) throw new Error('donation_date is in the future'); }
-      const catRaw = (col(r, 'category') || 'STUDENT').toUpperCase(); const category = (DONOR_CATEGORIES as readonly string[]).includes(catRaw) ? catRaw : 'STUDENT';
+      if (dd) { if (!DATE.test(dd) || Number.isNaN(Date.parse(dd)) || iso(Date.parse(dd)).slice(0,10) !== dd) throw new Error('donation_date must be YYYY-MM-DD'); at = Date.parse(dd + 'T00:00:00Z'); if (at > now()) throw new Error('donation_date is in the future'); }
+      const catRaw = (col(r, 'category') || 'STUDENT').toUpperCase(); if (!(DONOR_CATEGORIES as readonly string[]).includes(catRaw)) throw Error('Invalid donor category');
+      const category = catRaw;
+      if (!['','yes','true','1','y','no','false','0','n'].includes(col(r,'consent').toLowerCase())) throw Error('Use yes or no for consent');
       const consent = ['yes', 'true', '1', 'y'].includes(col(r, 'consent').toLowerCase());
+      const key = phone + '|' + normName(name);
+      const fingerprint = JSON.stringify([bg, at, category, col(r,'locality'), consent]);
+      if (seen.has(key)) {
+        if (seen.get(key) !== fingerprint) throw Error('Conflicting rows for this donor');
+        sum.matched++; sum.donationsAlreadyRecorded++; continue;
+      }
       const ident = await resolveIdentity(phone, name);
       let donorId: string | undefined;
       if (ident.kind === 'AMBIGUOUS') {
@@ -103,14 +111,14 @@ export async function importCampCsv(actor: Actor, campId: string, csv: string, d
       }
       if (ident.kind === 'MATCH') { donorId = ident.donorId; sum.matched++; }
       else {
-        const key = `${await phoneHmac(phone)}:${normName(name)}`;
-        if (dryRun) { if (!seenNew.has(key)) { seenNew.add(key); sum.created++; } else sum.matched++; sum.donationsRecorded++; continue; }
+        if (dryRun) { seen.set(key, fingerprint); sum.created++; sum.donationsRecorded++; continue; }
         try { donorId = (await createDonorRecord(actor, { name, phone, bloodGroup: bg, category, locality: col(r, 'locality') || undefined, consent, source: `camp-import:${campId}`, availability: 'UNKNOWN' }, { registryStatus: 'PERMANENT' })).id; sum.created++; }
         catch (e: any) { if (e?.code !== 'DUPLICATE_DONOR') throw e; const again = await resolveIdentity(phone, name); if (again.kind !== 'MATCH') throw new Error('identity conflict'); donorId = again.donorId; sum.matched++; }
       }
-      if (dryRun) { const had = await getItem(K.donation(donorId!, `camp:${campId}`)); if (had) sum.donationsAlreadyRecorded++; else sum.donationsRecorded++; continue; }
       const d = await getItem(K.donor(donorId!));
       if (d && d.bloodGroup !== bg) { sum.invalid.push({ row: rn, error: 'blood group differs from registry — needs review' }); continue; }
+      seen.set(key, fingerprint);
+      if (dryRun) { const had = await getItem(K.donation(donorId!, `camp:${campId}`)); if (had) sum.donationsAlreadyRecorded++; else sum.donationsRecorded++; continue; }
       (await recordHistoricalDonation(actor, donorId!, `camp:${campId}`, at, { campId, type: 'CAMP' })) ? sum.donationsRecorded++ : sum.donationsAlreadyRecorded++;
     } catch (e: any) { sum.invalid.push({ row: rn, error: e.message }); }
   }

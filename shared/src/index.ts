@@ -57,4 +57,4 @@ export const requirementInput = z.object({
 export const inventoryInput = z.object({ category: z.enum(ITEM_CATEGORIES), size: z.enum(SIZES).default('NA'), condition: z.enum(['NEW', 'GOOD']).default('GOOD'), quantity: z.number().int().min(1).max(100000), reason: text(100) });
 export const reserveInput = z.object({ requirementId: z.string().min(1), communityId: z.string().min(1), category: z.enum(ITEM_CATEGORIES), size: z.enum(SIZES).default('NA'), condition: z.enum(['NEW', 'GOOD']).default('GOOD'), quantity: z.number().int().min(1), assigneeId: z.string().optional() });
 
-export const CSV_COLUMNS = ['name', 'phone', 'blood_group', 'donation_date', 'category', 'locality', 'consent'] as const;
+export * from './campCsv';

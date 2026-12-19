@@ -39,3 +39,21 @@ describe('Scenario M: historical camp CSV import is idempotent', () => {
     const hist = await queryAll<any>({ pk: `DONOR#${maps[0].donorId}`, skBegins: 'DON#' }); expect(hist.length).toBe(1);
   });
 });
+
+it('matches reordered headers, rejects unsafe mappings and counts a repeated donation once', async () => {
+  const coord = await mkUser('COORDINATOR');
+  const camp = await createCamp(coord,{name:'Demo CSV',venue:'Campus',verifiedUnits:1,date:'2025-12-01'});
+  const preview = (csv:string) => importCampCsv(coord,camp.id,csv,true);
+  const row = 'O+,' + fakePhone() + ',"Example, Donor"';
+  const csv = '\uFEFFBlood Group,Mobile Number,Full Name\r\n' + row;
+  expect(await preview(csv+'\n'+row)).toMatchObject({created:1,donationsRecorded:1,donationsAlreadyRecorded:1,invalid:[]});
+  expect((await preview(csv+'\n'+row.replace('O+','A+'))).invalid).toHaveLength(1);
+  expect((await preview(csv+',extra')).invalid).toHaveLength(1);
+  await expect(preview('name,phone,mobile,blood_group\na,b,c,d')).rejects.toThrow(/Duplicate/);
+  await expect(preview('name,phone\na,b')).rejects.toThrow(/Missing/);
+  await expect(preview('name,phone,blood_group,extra\na,b,c,d')).rejects.toThrow(/Unknown/);
+  await expect(preview(csv+'"')).rejects.toThrow(/Unclosed/);
+  expect((await listCamps(coord)).find(c=>c.id===camp.id)?.importedDonors).toBe(0);
+  expect((await importCampCsv(coord,camp.id,csv,false)).donationsRecorded).toBe(1);
+  expect((await preview(csv.replace('O+','A+'))).invalid).toHaveLength(1);
+});

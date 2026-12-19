@@ -193,9 +193,13 @@ try {
   console.log('Impact totals passed');
   await a.goto(origin + '/bloodline/camps');
   await action(a, 'Record camp', { name: 'Demo history', venue: 'Campus', date: '2025-11-10', verifiedUnits: 1 });
-  await action(a, 'Preview CSV', {
-    csv: 'name,phone,blood_group,donation_date,category,locality,consent\nSynthetic History,+910000000081,O+,2025-11-10,STUDENT,Campus,yes',
+  await click(a, 'Preview CSV');
+  const csvDialog = a.getByRole('dialog');
+  await csvDialog.locator('input[type=file]').setInputFiles({
+    name: 'demo.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('name,phone,blood_group,donation_date,category,locality,consent\nSynthetic History,+910000000081,O+,2025-11-10,STUDENT,Campus,yes'),
   });
+  await csvDialog.getByRole('button', { name: 'Preview CSV', exact: true }).click();
   await click(a, 'Confirm import');
   await a.getByText(/Imported .*1 donations/).waitFor();
   console.log('Camp import passed');
