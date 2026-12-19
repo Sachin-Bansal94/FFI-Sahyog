@@ -6,6 +6,10 @@ FFI Sahayog supports emergency blood coordination and winter essentials distribu
 
 [Release verification](docs/RELEASE.md) | [Testing](docs/TESTING.md) | [Deployment](docs/DEPLOYMENT.md)
 
+## Local testing
+
+Run `npm.cmd run local` in PowerShell from the repository root. Open [the local sandbox](http://127.0.0.1:5174) and choose a synthetic role. The local database resets when you stop the server. See [local setup](docs/TESTING.md#interactive-local-sandbox) for prerequisites, troubleshooting and a walkthrough.
+
 ## AI assistance
 
 Claude Code assisted with product planning, architecture, AWS infrastructure, backend implementation, tests and frontend development. OpenAI Codex assisted with repository review, local testing, deployment checks, documentation, Git history maintenance, security fixes, API integration, frontend implementation and browser verification.

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CognitoUser } from 'amazon-cognito-identity-js';
 import QRCode from 'qrcode';
 import { useEffect } from 'react';
-import { signIn, submitTotp, setNewPassword, verifyEnrolment, useAuth, type LoginStep } from '../lib/auth';
+import { localDemo, signIn, submitTotp, setNewPassword, verifyEnrolment, useAuth, type LoginStep } from '../lib/auth';
 import { Field, Spinner } from '../components/ui';
 import { ShieldCheck, Droplets, Snowflake } from 'lucide-react';
 
@@ -16,7 +16,7 @@ export default function Login() {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden overflow-hidden bg-forest-700 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="flex items-center gap-3"><img src="/favicon.svg" className="h-10 w-10" alt="" /><div><div className="font-display text-xl font-semibold">FFI Sahayog</div><div className="text-xs text-forest-200">Fast Forward India · IIT (ISM) Dhanbad</div></div></div>
+        <div className="flex items-center gap-3"><img src="/ffi-logo.png" className="h-16 w-16 rounded-xl bg-white object-contain" alt="Fast Forward India" /><div><div className="font-display text-xl font-semibold">FFI Sahayog</div><div className="text-xs text-forest-200">Fast Forward India · IIT (ISM) Dhanbad</div></div></div>
         <div>
           <h1 className="font-display text-[44px] leading-[1.1] font-semibold">When campus goes home,<br />care doesn't stop.</h1>
           <p className="mt-5 max-w-md text-forest-100">One calm, reliable system for emergency blood coordination and winter essentials — built so no case goes unattended, no donor is called twice, and no blanket is promised twice.</p>
@@ -29,7 +29,13 @@ export default function Login() {
       </section>
       <section className="flex items-center justify-center px-5 py-10">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-2 lg:hidden"><img src="/favicon.svg" className="h-9 w-9" alt="" /><span className="font-display text-xl font-semibold">FFI Sahayog</span></div>
+          <div className="mb-8 flex items-center gap-2 lg:hidden"><img src="/ffi-logo.png" className="h-12 w-12 rounded-lg bg-white" alt="Fast Forward India" /><span className="font-display text-xl font-semibold">FFI Sahayog</span></div>
+          {localDemo ? <div className="space-y-4">
+            <h2 className="text-2xl font-semibold">Local sandbox</h2>
+            <p className="text-sm text-muted">Choose a test account. Each tab can use a different account. Data resets when the local server stops.</p>
+            {Object.entries((import.meta.env.VITE_LOCAL_ROLES as Record<string,string> | undefined) ?? {admin:'Admin', blood:'Bloodline coordinator', winter:'Winter coordinator', volunteer:'Volunteer'}).map(([key,label]) =>
+              <button key={key} className="btn-ghost w-full" onClick={() => { sessionStorage.setItem('demoRole', key); window.location.replace('/'); }}>{label}</button>)}
+          </div> : <>
           <h2 className="text-[26px] font-semibold">{!step ? 'Sign in' : step.kind === 'totp' ? 'Verification code' : step.kind === 'newPassword' ? 'Set a new password' : 'Set up your authenticator'}</h2>
           <p className="mt-1 text-sm text-muted">{!step ? 'Accounts are created by an FFI administrator. Multi-factor authentication is required.' : step.kind === 'totp' ? 'Enter the 6-digit code from your authenticator app.' : step.kind === 'newPassword' ? 'Choose a strong password (12+ characters, mixed case, number, symbol).' : 'Scan the QR code with an authenticator app, then enter the code it shows.'}</p>
           <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); if (!step) void run(() => signIn(email.trim(), pw)); else if (step.kind === 'totp') void run(() => submitTotp(step.user, code.trim())); else if (step.kind === 'newPassword') void run(() => setNewPassword(step.user, newPw)); else if (step.kind === 'mfaSetup') void run(() => verifyEnrolment(step.user, code.trim())); }}>
@@ -42,6 +48,7 @@ export default function Login() {
             {user && <button type="button" className="btn-quiet w-full" onClick={() => { setStep(null); setPw(''); }}>Start over</button>}
           </form>
           <p className="mt-8 flex items-start gap-2 text-xs text-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0" />Access is enforced on the server for every request. Deactivated accounts lose access immediately.</p>
+          </>}
         </div>
       </section>
     </div>

@@ -22,7 +22,7 @@ export default function Banks() {
           <Feed items={d}>
             {(b) => (
               <Row name={b.name} detail={b.area}>
-                <Badge>{b.phone}</Badge>
+                <Badge>{b.phone.startsWith('+91000000') ? 'Demo contact' : b.phone}</Badge>
               </Row>
             )}
           </Feed>

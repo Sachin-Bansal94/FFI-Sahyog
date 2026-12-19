@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "workspaces": ["shared", "backend", "infrastructure", "frontend"],
   "scripts": {
+    "local": "tsx scripts/local.ts",
     "build": "npm run build -w frontend",
     "typecheck": "tsc -b shared backend infrastructure && npm run typecheck -w frontend",
     "test": "vitest run",

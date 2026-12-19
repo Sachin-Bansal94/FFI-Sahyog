@@ -27,3 +27,15 @@ Target submission is December 20 at 20:00 IST. Preserve the existing Sydney depl
 
 - Existing-account MFA and timed escalation passed in Sydney. SES lacks a sender and verified identities. New-user MFA enrollment and member lifecycle changes remain untested on the live system.
 - Finish the demo video and submission materials. Preserve the synthetic records and never publish local account material.
+
+## Local demonstration data
+
+Added an in-memory seed for Bloodline and Winter Essentials, with relative dates, fictional donor and survey records, and public Dhanbad blood bank names. Verified all eight group counts, six requirements, four different task states and the 30-day impact summary against the local API. See docs/TESTING.md for sandbox options. AWS data is unchanged.
+
+## Camp CSV upload
+
+Added file selection, drag and drop, template download and mapped preview for new and existing camps. Shared validation rejects unknown or duplicate headers. Local Chrome verified missing-header rejection, file confirmation and pasted duplicate detection. All 33 backend tests passed on DynamoDB Local. No deployment.
+
+## Volunteer sandbox
+
+Added six fictional volunteers alongside the existing demo volunteer. Verified per-account duties, Winter tasks and module restrictions through the local API and three sign-ins at mobile width. The separate team session preserves existing sandbox data.
