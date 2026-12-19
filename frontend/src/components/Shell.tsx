@@ -39,7 +39,7 @@ export function Shell() {
     </nav>
   );
   const brand = (
-    <Link to="/" className="flex items-center gap-2.5 px-4 py-4"><img src="/favicon.svg" alt="" className="h-8 w-8" />{!collapsed && <div><div className="font-display text-[17px] leading-none font-semibold">FFI Sahayog</div><div className="mt-0.5 text-[10px] text-muted">Fast Forward India · IIT (ISM)</div></div>}</Link>
+    <Link to="/" className="flex items-center gap-2.5 px-4 py-4"><img src="/ffi-logo.png" alt="Fast Forward India" className="h-10 w-10 shrink-0 object-contain" />{!collapsed && <div><div className="font-display text-[17px] leading-none font-semibold">FFI Sahayog</div><div className="mt-0.5 text-[10px] text-muted">Fast Forward India · IIT (ISM)</div></div>}</Link>
   );
   return (
     <div className="min-h-screen lg:flex">
@@ -49,9 +49,9 @@ export function Shell() {
       </aside>
       {open && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setOpen(false)}><aside className="flex h-full w-[280px] flex-col bg-white shadow-pop" onClick={(e) => e.stopPropagation()}><div className="flex items-center justify-between pr-2">{brand}<button className="btn-quiet btn-sm" onClick={() => setOpen(false)} aria-label="Close menu"><X size={18} /></button></div>{nav}</aside></div>}
       <div className="min-w-0 flex-1">
-        {me.synthetic && <div className="border-b border-warn-600/20 bg-warn-50 px-4 py-1.5 text-center text-xs text-warn-700"><b>Synthetic demonstration environment</b> — all donors, patients, volunteers and communities are fictional. {me.demoMode && 'Accelerated escalation timers enabled for admins.'}</div>}
+        {me.synthetic && <div className="border-b border-warn-600/20 bg-warn-50 px-4 py-1.5 text-center text-xs text-warn-700"><b>{import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === '1' ? 'Local sandbox' : 'Synthetic demonstration environment'}</b> — all donors, patients, volunteers and communities are fictional. {me.demoMode && 'Accelerated escalation timers enabled for admins.'}</div>}
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-paper/90 px-4 py-2.5 backdrop-blur lg:px-8">
-          <button className="btn-quiet btn-sm lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button><div className="hidden lg:block" />
+          <button className="btn-quiet btn-sm lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button><Link to="/" className="mr-auto lg:hidden"><img src="/ffi-logo.png" className="h-9 w-9 rounded-md bg-white" alt="Fast Forward India home" /></Link><div className="hidden lg:block" />
           <div className="flex items-center gap-2">
             <Link to="/notifications" className="btn-quiet relative !px-2.5" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}><Bell size={18} />{unread > 0 && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-crimson-600" />}</Link>
             <div className="hidden text-right sm:block"><div className="text-sm leading-tight font-medium">{me.name}</div><div className="text-[11px] leading-tight text-muted">{me.role === 'ADMIN' ? 'Administrator' : me.role === 'COORDINATOR' ? `Coordinator · ${me.modules.map((m) => (m === 'BLOODLINE' ? 'Bloodline' : 'Winter')).join(', ')}` : 'Volunteer'}</div></div>
