@@ -60,3 +60,7 @@ Keep passwords, authentication factors, private data, browser traces and tokens 
 ## Live browser release gate
 
 Before accepting a release, send OPTIONS to /me and /cases using the real Amplify origin, Access-Control-Request-Method and Access-Control-Request-Headers set to authorization,content-type. Require a successful status and matching origin. GET /me without a token must still return 401. Use the hosted page in a fresh browser context with no route interception to test the complete login and session refresh. A passing local handler test cannot prove that the gateway allows browser preflights.
+
+## Sydney SES self-test
+
+This separate command uses live SES. The local sandbox never sends emails. Set SAHAYOG_TEST_EMAIL in the current shell to one verified address you control. Keep it out of source control. Run `node_modules/.bin/tsx.cmd scripts/test-email.ts` to check verification. Append `--send` only to request one synthetic email from that address to itself. Check the inbox for delivery. This does not enable automatic email or process any pending volunteer notifications.

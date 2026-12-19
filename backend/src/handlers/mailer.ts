@@ -1,4 +1,5 @@
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
+import { notificationEmail } from '../lib/notificationEmail';
+import { SESv2Client } from '@aws-sdk/client-sesv2';
 import { query, getItem, updateItem } from '../lib/db';
 import { K, padTs } from '../lib/keys';
 import { now, iso } from '../lib/clock';
@@ -21,7 +22,7 @@ export const handler = async () => {
     const user = await getItem(K.user(item.userId));
     if (!sender || !user?.email) { await updateItem(key, 'SET #s = :s, GSI1PK = :g', { '#s': 'status' }, { ':s': 'SKIPPED', ':g': 'OBX#SKIPPED' }); skipped++; continue; }
     try {
-      await ses.send(new SendEmailCommand({ FromEmailAddress: sender, Destination: { ToAddresses: [user.email] }, Content: { Simple: { Subject: { Data: `[FFI Sahayog] ${item.subject}` }, Body: { Text: { Data: `${item.text}\n\nOpen FFI Sahayog to respond. This message contains no patient or contact details.\n(Synthetic demonstration deployment)` } } } } }));
+      await ses.send(notificationEmail(sender, user.email, item.subject, item.text));
       await updateItem(key, 'SET #s = :s, sentAt = :t, GSI1PK = :g', { '#s': 'status' }, { ':s': 'SENT', ':t': iso(), ':g': 'OBX#SENT' }); sent++;
     } catch (e: any) {
       const attempts = (item.attempts ?? 0) + 1; failed++;
