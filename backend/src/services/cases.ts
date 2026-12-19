@@ -63,7 +63,7 @@ export async function notifyDutyVolunteers(caseId: string) {
     try {
       await putItem({ ...K.resp(caseId, v.id), kind: 'RESPONDER', caseId, userId: v.id, userName: v.name, status: 'PENDING', notifiedAt: iso(t), GSI1PK: `USER#${v.id}`, GSI1SK: `RESP#${caseId}` }, { expr: 'attribute_not_exists(PK)' });
     } catch (e) { if (!isCondFail(e)) throw e; }
-    await notify({ userId: v.id, eventId: `case:${caseId}:notify`, type: 'CASE_NOTIFIED', title: `${c.urgency} blood requirement: ${c.units}× ${c.bloodGroup}`, body: `${c.units} unit(s) of ${c.bloodGroup} needed near ${c.hospitalArea}. Required by ${c.requiredBy}. You are on duty — please accept or decline within ${c.escalationMinutes} minutes.`, caseId });
+    await notify({ userId: v.id, eventId: `case:${caseId}:notify`, type: 'CASE_NOTIFIED', urgency: c.urgency, title: `${c.urgency} blood requirement: ${c.units}× ${c.bloodGroup}`, body: `${c.units} unit(s) of ${c.bloodGroup} needed near ${c.hospitalArea}. Required by ${c.requiredBy}. You are on duty — please accept or decline within ${c.escalationMinutes} minutes.`, caseId });
   }
   await updateItem(K.case(caseId), 'SET notifiedAt = if_not_exists(notifiedAt, :t), notifiedCount = :n', undefined, { ':t': iso(t), ':n': vols.length });
   if (!c.scheduleCreatedAt) {
@@ -117,7 +117,7 @@ export async function assignVolunteer(actor: Actor, caseId: string, userId: stri
   if (!c || !isActive(c.status)) throw conflict('CASE_CLOSED', 'Case is not open');
   if (!u || u.status !== 'ACTIVE') throw notFound('Volunteer not found');
   try { await putItem({ ...K.resp(caseId, userId), kind: 'RESPONDER', caseId, userId, userName: u.name, status: 'PENDING', notifiedAt: iso(), assignedBy: actor.id, GSI1PK: `USER#${userId}`, GSI1SK: `RESP#${caseId}` }, { expr: 'attribute_not_exists(PK) OR #s IN (:d, :w)', names: { '#s': 'status' }, values: { ':d': 'DECLINED', ':w': 'WITHDRAWN' } }); } catch (e) { if (!isCondFail(e)) throw e; }
-  await notify({ userId, eventId: `case:${caseId}:assign:${userId}`, type: 'CASE_ASSIGNED', title: `Assigned: ${c.units}× ${c.bloodGroup} blood case`, body: `A coordinator asked you to help with a ${c.urgency} case near ${c.hospitalArea}.`, caseId });
+  await notify({ userId, eventId: `case:${caseId}:assign:${userId}`, type: 'CASE_ASSIGNED', urgency: c.urgency, title: `Assigned: ${c.units}× ${c.bloodGroup} blood case`, body: `A coordinator asked you to help with a ${c.urgency} case near ${c.hospitalArea}.`, caseId });
   await putItem({ PK: `CASE#${caseId}`, SK: `ACT#${padTs(now())}#${newId()}`, kind: 'ACTIVITY', type: 'ASSIGNED', text: `${actor.name} assigned ${u.name}`, at: iso() });
   return { assigned: true };
 }

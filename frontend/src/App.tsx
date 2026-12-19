@@ -26,7 +26,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={me ? <Navigate to="/" replace /> : <Login />} />
-      <Route element={me ? <Shell /> : <Navigate to="/login" replace />}>
+      <Route element={me ? <Shell /> : <Login />}>
         <Route index element={<Overview />} />
         <Route path="/bloodline/cases" element={<Guard ok={hasMod(me, 'BLOODLINE')}><CasesPage /></Guard>} />
         <Route path="/bloodline/escalated" element={<Guard ok={isCoord(me, 'BLOODLINE')}><CasesPage escalated /></Guard>} />

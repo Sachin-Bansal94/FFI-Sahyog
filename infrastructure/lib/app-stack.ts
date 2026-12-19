@@ -48,7 +48,7 @@ export class AppStack extends Stack {
 
     const escalation = mk('Escalation', 'escalation.ts');
     const reconcile = mk('Reconcile', 'reconcile.ts', {}, 60);
-    const mailer = mk('Mailer', 'mailer.ts', {}, 60);
+    const mailer = mk('Mailer', 'mailer.ts', { FRONTEND_ORIGIN: p.frontendOrigin }, 60);
     const schedulerRole = new Role(this, 'SchedulerRole', { assumedBy: new ServicePrincipal('scheduler.amazonaws.com') });
     escalation.grantInvoke(schedulerRole);
     const api = mk('Api', 'api.ts', { SCHEDULER_ROLE_ARN: schedulerRole.roleArn, ESCALATION_ARN: escalation.functionArn, MAILER_ARN: mailer.functionArn, SCHEDULER_ARN_PLACEHOLDER: '' });

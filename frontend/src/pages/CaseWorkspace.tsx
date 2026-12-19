@@ -173,7 +173,18 @@ function Workspace({ d, path }: { d: any; path: string }) {
                         </Row>
                       )}
                     </Feed>
-                    <p className="mt-2 text-sm text-muted">{r.excludedCount} excluded by screening rules</p>
+                    {r.excludedCount > 0 && (
+                      <details className="mt-3 text-sm text-muted">
+                        <summary className="cursor-pointer font-medium">
+                          {r.excludedCount} {r.excludedCount === 1 ? 'donor' : 'donors'} excluded from this list
+                        </summary>
+                        <ul className="my-2 list-inside list-disc">
+                          {r.excludedReasons.map(({reason,count}:{reason:string;count:number}) =>
+                            <li key={reason}>{count} &middot; {reason}</li>)}
+                        </ul>
+                        <p>These are contact rules. The blood bank determines medical eligibility.</p>
+                      </details>
+                    )}
                   </>
                 )}
               </Panel>

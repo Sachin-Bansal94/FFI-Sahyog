@@ -73,14 +73,26 @@ export function auditOp(actor: { id: string; name?: string }, action: string, ta
 }
 
 // ---- Notifications (idempotent by deterministic eventId) + email outbox ----
-export interface NotifyInput { userId: string; eventId: string; type: string; title: string; body: string; caseId?: string; email?: boolean }
-export async function notify(n: NotifyInput): Promise<void> {
+export interface NotifyInput { userId: string; eventId: string; type: string; title: string; body: string; caseId?: string; urgency?: string; email?: boolean }
+function notificationItems(n: NotifyInput) {
   const t = now();
+  return [{ ...K.notif(n.userId, n.eventId), kind: 'NOTIF', userId: n.userId, eventId: n.eventId, type: n.type, title: n.title, body: n.body, caseId: n.caseId, read: false, createdAt: iso(t), ttl: Math.floor(t / 1000) + 90 * 86400 },
+    { ...K.outbox(`${n.eventId}:${n.userId}`), kind: 'OUTBOX', userId: n.userId, type: n.type, caseId: n.caseId, urgency: n.urgency, status: 'PENDING', attempts: 0, createdAt: iso(t), GSI1PK: 'OBX#PENDING', GSI1SK: padTs(t) + n.userId, ttl: Math.floor(t / 1000) + 30 * 86400 }] as const;
+}
+
+// Write both channels in the same transaction as the assignment.
+export function assignmentAlerts(userId: string, type:'TASK_ASSIGNED'|'DUTY_ASSIGNED', body:string) {
+  const title = type === 'TASK_ASSIGNED' ? 'Winter delivery assigned' : 'Duty roster updated';
+  return notificationItems({userId, eventId:newId(), type, title, body}).map(item=>tPut(item));
+}
+
+export async function notify(n: NotifyInput): Promise<void> {
+  const [notification, email] = notificationItems(n);
   try {
-    await putItem({ ...K.notif(n.userId, n.eventId), kind: 'NOTIF', userId: n.userId, eventId: n.eventId, type: n.type, title: n.title, body: n.body, caseId: n.caseId, read: false, createdAt: iso(t), ttl: Math.floor(t / 1000) + 90 * 86400 }, { expr: 'attribute_not_exists(PK)' });
+    await putItem(notification, { expr: 'attribute_not_exists(PK)' });
   } catch (e) { if (!isCondFail(e)) throw e; }
   if (n.email === false) return;
   try {
-    await putItem({ ...K.outbox(`${n.eventId}:${n.userId}`), kind: 'OUTBOX', userId: n.userId, subject: n.title, text: n.body, status: 'PENDING', attempts: 0, createdAt: iso(t), GSI1PK: 'OBX#PENDING', GSI1SK: padTs(t) + n.userId, ttl: Math.floor(t / 1000) + 30 * 86400 }, { expr: 'attribute_not_exists(PK)' });
+    await putItem(email, { expr: 'attribute_not_exists(PK)' });
   } catch (e) { if (!isCondFail(e)) throw e; log.warn('outbox exists'); }
 }

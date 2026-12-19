@@ -20,9 +20,10 @@ export const handler = async () => {
     const key = { PK: o.PK, SK: o.SK };
     const item = await getItem(key); if (!item || item.status !== 'PENDING') continue;
     const user = await getItem(K.user(item.userId));
-    if (!sender || !user?.email) { await updateItem(key, 'SET #s = :s, GSI1PK = :g', { '#s': 'status' }, { ':s': 'SKIPPED', ':g': 'OBX#SKIPPED' }); skipped++; continue; }
+    const module = item.type === 'TASK_ASSIGNED' ? 'WINTER' : 'BLOODLINE';
+    if ((user?.role !== 'ADMIN' && !user?.modules?.includes(module)) || !sender || !user?.email || user.status !== 'ACTIVE') { await updateItem(key, 'SET #s = :s, GSI1PK = :g', { '#s': 'status' }, { ':s': 'SKIPPED', ':g': 'OBX#SKIPPED' }); skipped++; continue; }
     try {
-      await ses.send(notificationEmail(sender, user.email, item.subject, item.text));
+      await ses.send(notificationEmail(sender, user.email, item));
       await updateItem(key, 'SET #s = :s, sentAt = :t, GSI1PK = :g', { '#s': 'status' }, { ':s': 'SENT', ':t': iso(), ':g': 'OBX#SENT' }); sent++;
     } catch (e: any) {
       const attempts = (item.attempts ?? 0) + 1; failed++;

@@ -34,7 +34,7 @@ export default function Login() {
             <h2 className="text-2xl font-semibold">Local sandbox</h2>
             <p className="text-sm text-muted">Choose a test account. Each tab can use a different account. Data resets when the local server stops.</p>
             {Object.entries((import.meta.env.VITE_LOCAL_ROLES as Record<string,string> | undefined) ?? {admin:'Admin', blood:'Bloodline coordinator', winter:'Winter coordinator', volunteer:'Volunteer'}).map(([key,label]) =>
-              <button key={key} className="btn-ghost w-full" onClick={() => { sessionStorage.setItem('demoRole', key); window.location.replace('/'); }}>{label}</button>)}
+              <button key={key} className="btn-ghost w-full" onClick={() => { sessionStorage.setItem('demoRole', key); window.location.reload(); }}>{label}</button>)}
           </div> : <>
           <h2 className="text-[26px] font-semibold">{!step ? 'Sign in' : step.kind === 'totp' ? 'Verification code' : step.kind === 'newPassword' ? 'Set a new password' : 'Set up your authenticator'}</h2>
           <p className="mt-1 text-sm text-muted">{!step ? 'Accounts are created by an FFI administrator. Multi-factor authentication is required.' : step.kind === 'totp' ? 'Enter the 6-digit code from your authenticator app.' : step.kind === 'newPassword' ? 'Choose a strong password (12+ characters, mixed case, number, symbol).' : 'Scan the QR code with an authenticator app, then enter the code it shows.'}</p>

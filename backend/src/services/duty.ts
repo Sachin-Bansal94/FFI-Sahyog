@@ -4,16 +4,21 @@ import { batchGet, deleteItem, getItem, putItem, queryAll } from '../lib/db';
 import { K } from '../lib/keys';
 import { notFound, badRequest } from '../lib/errors';
 import { iso } from '../lib/clock';
-import { auditOp, requireCoordinator, type Actor } from './common';
+import { assignmentAlerts, auditOp, requireCoordinator, type Actor } from './common';
 import { transact } from '../lib/db';
 
 export async function assignDuty(actor: Actor, input: z.infer<typeof dutyInput>) {
   requireCoordinator(actor, 'BLOODLINE');
   const u = await getItem(K.user(input.userId));
   if (!u || u.status !== 'ACTIVE') throw notFound('Volunteer not found or inactive');
+  if (u.role !== 'ADMIN' && !u.modules?.includes('BLOODLINE')) throw badRequest('Choose a member with Bloodline access');
   const item = { ...K.duty(input.date, input.period, input.userId), kind: 'DUTY', date: input.date, period: input.period, userId: input.userId, userName: u.name, backup: input.backup, assignedBy: actor.id, createdAt: iso(), GSI1PK: `USER#${input.userId}`, GSI1SK: `DUTY#${input.date}#${input.period}` };
-  const r = await transact([{ Put: { TableName: process.env.TABLE_NAME, Item: item } }, auditOp(actor, 'DUTY_ASSIGNED', `DUTY#${input.date}`, { period: input.period, userId: input.userId, backup: input.backup })]);
-  if (!r.ok) throw badRequest('Could not assign duty');
+  const r = await transact([{ Put: { TableName: process.env.TABLE_NAME, Item: item, ConditionExpression: 'attribute_not_exists(PK) OR #b <> :b', ExpressionAttributeNames: {'#b':'backup'}, ExpressionAttributeValues: {':b': input.backup} } }, ...assignmentAlerts(input.userId, 'DUTY_ASSIGNED', [input.date, input.period, input.backup ? 'Backup' : 'Primary'].join(' / ')), auditOp(actor, 'DUTY_ASSIGNED', `DUTY#${input.date}`, { period: input.period, userId: input.userId, backup: input.backup })]);
+  if (!r.ok) {
+    const current = await getItem(K.duty(input.date, input.period, input.userId), true);
+    if (current?.backup !== input.backup) throw badRequest('Could not assign duty');
+    return current;
+  }
   return item;
 }
 export async function removeDuty(actor: Actor, date: string, period: string, userId: string) {

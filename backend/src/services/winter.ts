@@ -5,7 +5,7 @@ import { K, padTs } from '../lib/keys';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { newId } from '../lib/ids';
 import { iso, now } from '../lib/clock';
-import { auditOp, isCoordinator, requireCoordinator, requireModule, type Actor } from './common';
+import { assignmentAlerts, auditOp, isCoordinator, requireCoordinator, requireModule, type Actor } from './common';
 import { allocate, type AllocReq } from '../domain/allocation';
 
 const invKey = (cat: string, size: string, cond: string) => ({ PK: `INV#${cat}#${size}#${cond}`, SK: 'STOCK' });
@@ -107,10 +107,12 @@ export async function reserveStock(actor: Actor, input: z.infer<typeof reserveIn
   if (!line || line.status !== 'APPROVED') throw badRequest('Requirement line is not approved');
   if (line.category !== input.category || line.size !== input.size) throw badRequest('Item does not match requirement (size/category)');
   const key = invKey(input.category, input.size, input.condition); const taskId = newId(); const q = input.quantity;
+  if (input.assigneeId) await checkAssignee(input.assigneeId);
   const task = { PK: `TASK#${taskId}`, SK: 'META', kind: 'TASK', id: taskId, communityId: input.communityId, communityName: line.communityName, lineId: input.lineId, category: input.category, size: input.size, condition: input.condition, reservedQty: q, remainingQty: q, distributedQty: 0, returnedQty: 0, status: input.assigneeId ? 'ASSIGNED' : 'UNASSIGNED', assigneeId: input.assigneeId, createdBy: actor.id, createdAt: iso(), GSI1PK: `TSTATUS#${input.assigneeId ? 'ASSIGNED' : 'UNASSIGNED'}`, GSI1SK: taskId, ...(input.assigneeId ? { GSI2PK: `USER#${input.assigneeId}`, GSI2SK: `TASK#${taskId}` } : {}) };
   const r = await transact([
     tUpdate(key, 'SET available = available - :q, reserved = reserved + :q', 'available >= :q', undefined, { ':q': q }),
     tUpdate(lineKey, 'SET outstanding = outstanding - :q, reservedQty = reservedQty + :q', 'outstanding >= :q', undefined, { ':q': q }),
+    ...(input.assigneeId ? assignmentAlerts(input.assigneeId, 'TASK_ASSIGNED', 'Review your assignment in Distribution Tasks.') : []),
     tPut(task), mov(key.PK, 'RESERVE', q, actor.id, taskId), auditOp(actor, 'STOCK_RESERVED', `TASK#${taskId}`, { qty: q })]);
   if (!r.ok) {
     if (r.failed.includes(0)) throw conflict('INSUFFICIENT_STOCK', 'Not enough available stock — another reservation may have taken it');
@@ -122,10 +124,17 @@ export async function reserveStock(actor: Actor, input: z.infer<typeof reserveIn
 const OPEN_TASK = ['UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'];
 function taskAuth(actor: Actor, t: any) { if (!isCoordinator(actor, 'WINTER') && t.assigneeId !== actor.id) throw forbidden('This task is not assigned to you'); }
 
+async function checkAssignee(id: string) {
+  const u = await getItem(K.user(id), true);
+  if (!u || u.status !== 'ACTIVE' || (u.role !== 'ADMIN' && !u.modules?.includes('WINTER'))) {
+    throw badRequest('Choose an active member with Winter access');
+  }
+}
+
 export async function assignTask(actor: Actor, taskId: string, assigneeId: string) {
   requireCoordinator(actor, 'WINTER');
-  const u = await getItem(K.user(assigneeId)); if (!u || u.status !== 'ACTIVE') throw notFound('Volunteer not found');
-  const r = await transact([tUpdate({ PK: `TASK#${taskId}`, SK: 'META' }, 'SET assigneeId = :a, #s = :as, GSI1PK = :g, GSI2PK = :g2, GSI2SK = :g2s', '#s IN (:un, :as)', { '#s': 'status' }, { ':a': assigneeId, ':as': 'ASSIGNED', ':un': 'UNASSIGNED', ':g': 'TSTATUS#ASSIGNED', ':g2': `USER#${assigneeId}`, ':g2s': `TASK#${taskId}` })]);
+  await checkAssignee(assigneeId);
+  const r = await transact([tUpdate({ PK: `TASK#${taskId}`, SK: 'META' }, 'SET assigneeId = :a, #s = :as, GSI1PK = :g, GSI2PK = :g2, GSI2SK = :g2s', '#s IN (:un, :as) AND (attribute_not_exists(assigneeId) OR assigneeId <> :a)', { '#s': 'status' }, { ':a': assigneeId, ':as': 'ASSIGNED', ':un': 'UNASSIGNED', ':g': 'TSTATUS#ASSIGNED', ':g2': `USER#${assigneeId}`, ':g2s': `TASK#${taskId}` }), ...assignmentAlerts(assigneeId, 'TASK_ASSIGNED', 'Review your assignment in Distribution Tasks.')]);
   if (!r.ok) throw conflict('CONFLICT', 'Task cannot be (re)assigned in its current state');
   return { assigned: true };
 }
