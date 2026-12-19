@@ -50,3 +50,7 @@ Sydney SES verified one testing identity and accepted a synthetic self-addressed
 - Clarified read status and donor exclusion reasons. Signed-out visitors can authenticate on the requested page.
 - 36 backend tests passed with DynamoDB Local. TypeScript and Vite passed. Chrome rendered all five templates at 390 and 1024 pixels with the local logo. Real inbox rendering, automatic delivery, reminders, stale assignment suppression and duplicate-send protection under concurrent mailer invocations remain unverified or unfinished.
 - Public repository and live frontend reachability confirmed. See SUBMISSION.md for the writeup, recording plan and launch checklist. No deployment or publication in this round.
+
+## December 19 | Sydney deployment
+
+Revision 8143bb4 is live on Amplify main job 4 and SahayogApp. All four functions updated. See RELEASE.md for the file comparison and hosted MFA checks. Automatic email remains disabled. Local role selection and synthetic fixtures remain local.

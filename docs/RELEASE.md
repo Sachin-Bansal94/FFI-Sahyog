@@ -33,3 +33,11 @@ CloudWatch snapshot from December 17 at 08:00 IST to December 18 at 14:42 IST. M
 Estimated metered subtotal is about USD 0.0053 before credits. The existing managed secret is priced separately at USD 0.40 per secret-month plus calls. This estimate excludes index usage, storage, backups, logs, identity charges, scheduling, other transfers and taxes. It is not a bill or a spending cap. No additional paid service was enabled.
 
 Rates were read from the public Sydney price lists for [Lambda](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-southeast-2/index.json), [API Gateway](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonApiGateway/current/ap-southeast-2/index.json), [DynamoDB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDynamoDB/current/ap-southeast-2/index.json), [Amplify](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSAmplify/current/ap-southeast-2/index.json) and [Secrets Manager](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/current/ap-southeast-2/index.json).
+
+## December 19 release
+
+Published application revision 8143bb4 to the existing Sydney environment. SahayogApp updated API, reconciliation, mailer and escalation in place. The mailer now receives the frontend origin. No IAM, data, authentication or hosting infrastructure changes. SES_FROM remains unset. Local profiles and seed data were excluded.
+
+Amplify main job 4 succeeded. All 15 served files matched the build byte for byte. Direct navigation to the camp and Winter task pages served the application. Health, preflight and anonymous rejection returned 200, 204 and 401. Desktop admin and mobile volunteer sign-in passed with MFA. Chrome verified the logo, CSV template, upload control and mobile notification page. No live CSV write, assignment or email was triggered by these checks.
+
+The production build, type checks and 36 DynamoDB Local tests passed before deployment. The checks used existing synthetic accounts. No GitHub push was performed.
