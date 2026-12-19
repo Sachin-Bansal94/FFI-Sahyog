@@ -43,3 +43,10 @@ Added six fictional volunteers alongside the existing demo volunteer. Verified p
 ## SES self-test
 
 Sydney SES verified one testing identity and accepted a synthetic self-addressed message. Inbox delivery needs recipient confirmation. Automated volunteer email remains disabled. No application deployment was performed.
+
+## 19 December | Email and submission preparation
+
+- Added branded HTML and plain text for new cases, direct assignments, escalation, duty shifts and Winter tasks. Only fixed copy and case identifiers are used in email. Assignment alerts are written alongside the duty or task transaction. The reconciler picks up pending mail every five minutes. Local role sessions never send SES messages.
+- Clarified read status and donor exclusion reasons. Signed-out visitors can authenticate on the requested page.
+- 36 backend tests passed with DynamoDB Local. TypeScript and Vite passed. Chrome rendered all five templates at 390 and 1024 pixels with the local logo. Real inbox rendering, automatic delivery, reminders, stale assignment suppression and duplicate-send protection under concurrent mailer invocations remain unverified or unfinished.
+- Public repository and live frontend reachability confirmed. See SUBMISSION.md for the writeup, recording plan and launch checklist. No deployment or publication in this round.
