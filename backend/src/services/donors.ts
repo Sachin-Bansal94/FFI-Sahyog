@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { donorInput, donorUpdateInput } from '@sahayog/shared';
-import { getItem, putItem, query, queryAll, transact, tPut, tUpdate, batchGet } from '../lib/db';
+import { getItem, putItem, query, queryAll, transact, tPut, tUpdate, batchGet, encodeCursor, decodeCursor } from '../lib/db';
 import { K, padTs } from '../lib/keys';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { newId } from '../lib/ids';
@@ -83,12 +83,56 @@ export async function updateDonor(actor: Actor, id: string, input: z.infer<typeo
 export async function searchDonors(actor: Actor, q: { bloodGroup?: string; category?: string; availability?: string; text?: string; cursor?: string; limit?: number }) {
   requireCoordinator(actor, 'BLOODLINE');
   if (!q.bloodGroup && !q.category) throw badRequest('Provide bloodGroup or category to search (no full-registry listing)');
-  const r = await query<any>(q.bloodGroup ? { index: 'GSI1', pk: `BG#${q.bloodGroup}`, limit: q.limit ?? 50, cursor: q.cursor } : { index: 'GSI2', pk: `CAT#${q.category}`, limit: q.limit ?? 50, cursor: q.cursor });
-  let items = r.items;
-  if (q.availability) items = items.filter((d) => d.availability === q.availability);
-  if (q.category && q.bloodGroup) items = items.filter((d) => d.category === q.category);
-  if (q.text) { const t = q.text.toLowerCase(); items = items.filter((d) => d.name.toLowerCase().includes(t) || (d.locality ?? '').toLowerCase().includes(t)); }
-  return { items: items.map((d) => donorView(d)), cursor: r.cursor };
+  const want = Math.max(1, Math.min(100, q.limit ?? 50));
+  const useGsi1 = !!q.bloodGroup;
+  const index = useGsi1 ? 'GSI1' as const : 'GSI2' as const;
+  const pk = useGsi1 ? `BG#${q.bloodGroup}` : `CAT#${q.category}`;
+  const skBegins = useGsi1 && q.availability ? `${q.availability}#` : undefined;
+  const filters: string[] = [];
+  const names: Record<string, string> = {};
+  const values: Record<string, any> = {};
+  if (!useGsi1 && q.availability) { filters.push('availability = :av'); values[':av'] = q.availability; }
+  if (useGsi1 && q.category) { filters.push('category = :cat'); values[':cat'] = q.category; }
+  const filter = filters.length ? { expr: filters.join(' AND '), ...(Object.keys(names).length ? { names } : {}), values } : undefined;
+  const needle = q.text?.trim().toLowerCase();
+  const scope = [
+    index,
+    pk,
+    'true',
+    `bg=${q.bloodGroup ?? ''}`,
+    `cat=${q.category ?? ''}`,
+    `av=${q.availability ?? ''}`,
+    `q=${needle ?? ''}`,
+  ].join(':');
+
+  if (!needle) {
+    const r = await query<any>({ index, pk, skBegins, limit: want, cursor: q.cursor, filter, scope });
+    return { items: r.items.map((d) => donorView(d)), cursor: r.cursor };
+  }
+
+  // Case-insensitive text filter: collect exactly `want` matching items and cursor past the last returned item
+  // (using a lookahead of +1 so we never return a trailing empty page or skip a matching donor).
+  const matched: any[] = [];
+  let cursor = q.cursor;
+  if (cursor) await decodeCursor(cursor, scope, index);
+  const toKey = (d: any) => ({ PK: d.PK, SK: d.SK, [`${index}PK`]: d[`${index}PK`], [`${index}SK`]: d[`${index}SK`] });
+  let hasMore = false;
+  do {
+    const r = await query<any>({ index, pk, skBegins, limit: 100, cursor, filter, scope });
+    for (const d of r.items) {
+      if (d.name.toLowerCase().includes(needle) || (d.locality ?? '').toLowerCase().includes(needle)) {
+        if (matched.length < want) {
+          matched.push(d);
+        } else {
+          hasMore = true;
+          break;
+        }
+      }
+    }
+    cursor = hasMore ? undefined : r.cursor;
+  } while (cursor && !hasMore);
+  const nextCursor = hasMore && matched.length ? await encodeCursor(toKey(matched[matched.length - 1]!), scope) : undefined;
+  return { items: matched.map((d) => donorView(d)), cursor: nextCursor };
 }
 
 /** Records a verified donation (idempotent by sourceKey) and updates donor history. Used by CSV import. Returns true if newly recorded. */

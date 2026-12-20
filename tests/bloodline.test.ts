@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { setNow } from '../backend/src/lib/clock';
 import { claimDonor, recordOutcome, releaseDonor, verifyDonation } from '../backend/src/services/reservations';
-import { escalateCase, acceptCase, canViewPrivate, cancelCase } from '../backend/src/services/cases';
+import { escalateCase, acceptCase, assignVolunteer, declineCase, canViewPrivate, cancelCase } from '../backend/src/services/cases';
 import { getItem, queryAll } from '../backend/src/lib/db';
 import { K } from '../backend/src/lib/keys';
 import { mkUser, mkDonor, mkCase, accepted, getCase, notifsFor, setDuty } from './helpers';
@@ -182,5 +182,43 @@ describe('Scenario K: private case information', () => {
     const d = await mkDonor(); const cl = await claimDonor(v, c.id, d.id);
     await recordOutcome(v, c.id, d.id, { claimId: cl.claimId, outcome: 'DECLINED' });
     await expect(claimDonor(v, c.id, d.id)).rejects.toMatchObject({ code: 'DONOR_NOT_CONTACTABLE' }); // declined cooldown
+  });
+});
+
+describe('Volunteer assignment idempotency', () => {
+  it('ignores repeated and concurrent assignments for PENDING/ACCEPTED responders, but allows re-assignment after DECLINED', async () => {
+    const coord = await mkUser('COORDINATOR');
+    const vol = await mkUser('VOLUNTEER');
+    const c = await mkCase(coord);
+
+    const race = await Promise.all([
+      assignVolunteer(coord, c.id, vol.id),
+      assignVolunteer(coord, c.id, vol.id),
+      assignVolunteer(coord, c.id, vol.id),
+    ]);
+    expect(race.filter((r) => r.assigned).length).toBe(1);
+    expect(race.filter((r) => (r as any).alreadyAssigned).length).toBe(2);
+
+    const assignedActs = async () => (await queryAll<any>({ pk: `CASE#${c.id}`, skBegins: 'ACT#' })).filter((a) => a.type === 'ASSIGNED').length;
+    expect(await assignedActs()).toBe(1);
+    expect((await notifsFor(vol.id, `case:${c.id}:assign:${vol.id}`)).length).toBe(1);
+
+    await declineCase(vol, c.id);
+    await expect(assignVolunteer(coord, c.id, vol.id)).resolves.toEqual({ assigned: true });
+    expect(await assignedActs()).toBe(2);
+    const assignNotifs = await notifsFor(vol.id, `case:${c.id}:assign:${vol.id}`);
+    expect(assignNotifs.length).toBe(2);
+    expect(assignNotifs.some((n) => n.eventId === `case:${c.id}:assign:${vol.id}:v2` && n.read === false)).toBe(true);
+
+    // Legacy responder record without assignSeq still reassigns cleanly with a fresh :v2 notification
+    const legacy = await mkUser('VOLUNTEER');
+    const { putItem } = await import('../backend/src/lib/db');
+    await putItem({ ...K.resp(c.id, legacy.id), kind: 'RESPONDER', caseId: c.id, userId: legacy.id, userName: legacy.name, status: 'DECLINED', GSI1PK: `USER#${legacy.id}`, GSI1SK: `RESP#${c.id}` });
+    await expect(assignVolunteer(coord, c.id, legacy.id)).resolves.toEqual({ assigned: true });
+    expect((await notifsFor(legacy.id, `case:${c.id}:assign:${legacy.id}:v2`)).length).toBe(1);
+
+    await acceptCase(vol, c.id);
+    await expect(assignVolunteer(coord, c.id, vol.id)).resolves.toEqual({ assigned: false, alreadyAssigned: true });
+    expect(await assignedActs()).toBe(3);
   });
 });

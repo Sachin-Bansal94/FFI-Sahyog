@@ -18,7 +18,7 @@ export async function createCamp(actor: Actor, input: z.infer<typeof campInput>)
   await putItem(item);
   return item;
 }
-export async function listCamps(actor: Actor) { requireModule(actor, 'BLOODLINE'); return (await queryAll<any>({ index: 'GSI1', pk: 'CAMPS', forward: false } as any)).reverse().map((c) => ({ id: c.id, name: c.name, date: c.date, venue: c.venue, bloodBank: c.bloodBank, verifiedUnits: c.verifiedUnits, importedDonors: c.importedDonors ?? 0 })); }
+export async function listCamps(actor: Actor) { requireModule(actor, 'BLOODLINE'); return (await queryAll<any>({ index: 'GSI1', pk: 'CAMPS', forward: false } as any)).map((c) => ({ id: c.id, name: c.name, date: c.date, venue: c.venue, bloodBank: c.bloodBank, verifiedUnits: c.verifiedUnits, importedDonors: c.importedDonors ?? 0 })); }
 
 export async function createBloodBank(actor: Actor, input: z.infer<typeof bloodBankInput>) {
   requireCoordinator(actor, 'BLOODLINE');

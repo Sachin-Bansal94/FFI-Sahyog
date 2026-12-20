@@ -113,12 +113,39 @@ export async function withdrawFromCase(actor: Actor, caseId: string) {
 
 export async function assignVolunteer(actor: Actor, caseId: string, userId: string) {
   requireCoordinator(actor, 'BLOODLINE');
-  const [c, u] = await Promise.all([getItem(K.case(caseId)), getItem(K.user(userId))]);
+  const [c, u, existing] = await Promise.all([getItem(K.case(caseId)), getItem(K.user(userId)), getItem(K.resp(caseId, userId), true)]);
   if (!c || !isActive(c.status)) throw conflict('CASE_CLOSED', 'Case is not open');
   if (!u || u.status !== 'ACTIVE') throw notFound('Volunteer not found');
-  try { await putItem({ ...K.resp(caseId, userId), kind: 'RESPONDER', caseId, userId, userName: u.name, status: 'PENDING', notifiedAt: iso(), assignedBy: actor.id, GSI1PK: `USER#${userId}`, GSI1SK: `RESP#${caseId}` }, { expr: 'attribute_not_exists(PK) OR #s IN (:d, :w)', names: { '#s': 'status' }, values: { ':d': 'DECLINED', ':w': 'WITHDRAWN' } }); } catch (e) { if (!isCondFail(e)) throw e; }
-  await notify({ userId, eventId: `case:${caseId}:assign:${userId}`, type: 'CASE_ASSIGNED', title: `Assigned: ${c.units}× ${c.bloodGroup} blood case`, body: `A coordinator asked you to help with a ${c.urgency} case near ${c.hospitalArea}.`, caseId });
-  await putItem({ PK: `CASE#${caseId}`, SK: `ACT#${padTs(now())}#${newId()}`, kind: 'ACTIVITY', type: 'ASSIGNED', text: `${actor.name} assigned ${u.name}`, at: iso() });
+  if (existing && (existing.status === 'PENDING' || existing.status === 'ACCEPTED')) {
+    return { assigned: false, alreadyAssigned: true };
+  }
+  const hasSeq = typeof existing?.assignSeq === 'number';
+  const prevSeq = hasSeq ? existing.assignSeq : existing ? 1 : 0;
+  const nextSeq = prevSeq + 1;
+  const cond = existing
+    ? `#s IN (:d, :w) AND ${hasSeq ? 'assignSeq = :prevSeq' : 'attribute_not_exists(assignSeq)'}`
+    : 'attribute_not_exists(PK)';
+  const vals = existing
+    ? { ':d': 'DECLINED', ':w': 'WITHDRAWN', ...(hasSeq ? { ':prevSeq': prevSeq } : {}) }
+    : undefined;
+  const r = await transact([
+    tPut(
+      { ...K.resp(caseId, userId), kind: 'RESPONDER', caseId, userId, userName: u.name, status: 'PENDING', assignSeq: nextSeq, notifiedAt: iso(), assignedBy: actor.id, GSI1PK: `USER#${userId}`, GSI1SK: `RESP#${caseId}` },
+      cond,
+      existing ? { '#s': 'status' } : undefined,
+      vals,
+    ),
+    activityOp(caseId, 'ASSIGNED', `${actor.name} assigned ${u.name}`, actor.id),
+  ]);
+  if (!r.ok) {
+    if (r.failed.includes(0)) {
+      const latest = await getItem(K.resp(caseId, userId), true);
+      if (latest?.status === 'PENDING' || latest?.status === 'ACCEPTED') return { assigned: false, alreadyAssigned: true };
+    }
+    throw conflict('CONFLICT', 'Could not assign volunteer, please retry');
+  }
+  const eventId = nextSeq === 1 ? `case:${caseId}:assign:${userId}` : `case:${caseId}:assign:${userId}:v${nextSeq}`;
+  await notify({ userId, eventId, type: 'CASE_ASSIGNED', title: `Assigned: ${c.units}× ${c.bloodGroup} blood case`, body: `A coordinator asked you to help with a ${c.urgency} case near ${c.hospitalArea}.`, caseId });
   return { assigned: true };
 }
 
