@@ -1,10 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, Droplets, HeartPulse, Home, Package, ShieldAlert, Users } from 'lucide-react';
-import { get } from '../lib/api';
+import { ApiError, get } from '../lib/api';
 import { useAuth, hasMod } from '../lib/auth';
 import { Badge, Card, ErrorState, PageHeader, PageSkeleton, SectionTitle, Stat, Empty, SyntheticTag, urgencyTone } from '../components/ui';
 import { fmtDateTime, title } from '../lib/format';
+
+function RefreshWarning({ at, retry }: { at: number; retry: () => void }) {
+  return <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn-200 bg-warn-50 p-3 text-sm text-warn-700">
+    <span>Update interrupted. Showing data from {fmtDateTime(new Date(at).toISOString())}. Retrying automatically.</span>
+    <button className="btn-ghost btn-sm" onClick={retry}>Retry now</button>
+  </div>;
+}
 
 export default function Overview() {
   const { me } = useAuth();
@@ -12,11 +19,13 @@ export default function Overview() {
 }
 function OrgOverview() {
   const { me } = useAuth();
-  const q = useQuery({ queryKey: ['overview'], queryFn: () => get('/analytics/overview'), refetchInterval: 20_000 });
-  if (q.isLoading) return <PageSkeleton />; if (q.error) return <ErrorState error={q.error} retry={() => q.refetch()} />;
+  const q = useQuery({ queryKey: ['overview', me?.id, me?.role, me?.modules], queryFn: () => get('/reports/overview'), refetchInterval: 20_000 });
+  if (q.isLoading || (!q.data && !q.error)) return <PageSkeleton />;
+  if (q.error && !(q.data && q.error instanceof ApiError && q.error.code === 'NETWORK')) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const d = q.data; const b = d.bloodline, w = d.winter;
   return (
     <div>
+      {q.error && <RefreshWarning at={q.dataUpdatedAt} retry={() => q.refetch()} />}
       <PageHeader title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${me?.name.split(' ')[0]}`} sub={<>Organization overview <SyntheticTag /></>} />
       {d.attention.length > 0 && (
         <Card className="mb-6 !p-0 overflow-hidden"><div className="flex items-center gap-2 border-b border-line bg-warn-50 px-5 py-3 text-sm font-medium text-warn-700"><AlertTriangle size={16} />Needs attention ({d.attention.length})</div>
@@ -41,12 +50,14 @@ function OrgOverview() {
 }
 function Personal() {
   const { me } = useAuth();
-  const q = useQuery({ queryKey: ['personal'], queryFn: () => get('/analytics/personal'), refetchInterval: 15_000 });
-  const mine = useQuery({ enabled: hasMod(me,'BLOODLINE'), queryKey: ['mine'], queryFn: () => get<any[]>('/cases/mine'), refetchInterval: 15_000 });
-  if (q.isLoading) return <PageSkeleton />; if (q.error) return <ErrorState error={q.error} retry={() => q.refetch()} />;
+  const q = useQuery({ queryKey: ['personal', me?.id, me?.modules], queryFn: () => get('/reports/personal'), refetchInterval: 15_000 });
+  const mine = useQuery({ enabled: hasMod(me,'BLOODLINE'), queryKey: ['mine', me?.id], queryFn: () => get<any[]>('/cases/mine'), refetchInterval: 15_000 });
+  if (q.isLoading || (!q.data && !q.error)) return <PageSkeleton />;
+  if (q.error && !(q.data && q.error instanceof ApiError && q.error.code === 'NETWORK')) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const d = q.data; const pending = (mine.data ?? []).filter((c) => c.myStatus === 'PENDING' && ['AWAITING_RESPONSE', 'ACTIVE'].includes(c.status));
   return (
     <div>
+      {q.error && <RefreshWarning at={q.dataUpdatedAt} retry={() => q.refetch()} />}
       <PageHeader title={`Hello, ${me?.name.split(' ')[0]}`} sub="Your duties, cases and tasks" />
       {pending.length > 0 && <div className="mb-6 space-y-3">{pending.map((c) => <Link key={c.id} to={`/bloodline/cases/${c.id}`} className="card flex items-center justify-between gap-3 border-crimson-200 bg-crimson-50 p-4 hover:shadow-pop"><div className="flex items-center gap-3"><Droplets className="text-crimson-600" /><div><div className="font-semibold">{c.units}× {c.bloodGroup} needed near {c.hospitalArea}</div><div className="text-xs text-crimson-700">You're on duty — tap to accept or decline</div></div></div><Badge tone={urgencyTone(c.urgency) as any}>{c.urgency}</Badge></Link>)}</div>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4"><Stat label="Unread notifications" value={d.unread} /><Stat label="Cases accepted" value={d.history.casesHelped} hint="all time" /><Stat label="Tasks completed" value={d.history.tasksCompleted} /><Stat label="Open tasks" value={d.tasks.length} /></div>

@@ -78,3 +78,23 @@ it('allows empty browser preflights while protecting application requests', asyn
   await expect(request('OPTIONS')).resolves.toEqual({ statusCode: 204, body: '' });
   await expect(request('GET')).resolves.toMatchObject({ statusCode: 401 });
 });
+
+it('serves operational reports through both paths with identical access controls', async () => {
+  const { handler } = await import('../backend/src/handlers/api');
+  const volunteer = await mkUser('VOLUNTEER');
+  const admin = await mkUser('ADMIN');
+  const call = async (sub: string, path: string) => {
+    const response = await handler({
+      rawPath: path,
+      requestContext: { http: { method: 'GET' }, authorizer: { jwt: { claims: { sub } } } },
+    } as any);
+    if (typeof response === 'string') throw Error('Unexpected response');
+    return response;
+  };
+  for (const prefix of ['/analytics', '/reports']) {
+    expect((await call(volunteer.id, prefix + '/overview')).statusCode).toBe(403);
+    expect((await call(volunteer.id, prefix + '/personal')).statusCode).toBe(200);
+    expect((await call(admin.id, prefix + '/overview')).statusCode).toBe(200);
+  }
+  expect((await call(admin.id, '/reports/overview')).body).toEqual((await call(admin.id, '/analytics/overview')).body);
+});

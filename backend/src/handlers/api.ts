@@ -137,7 +137,9 @@ function precheck(actor: Actor, method: string, path: string) {
 const json = (status: number, body: unknown): APIGatewayProxyResultV2 => ({ statusCode: status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }, body: JSON.stringify(body) });
 
 export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
-  const method = event.requestContext.http.method; const path = event.rawPath.replace(/\/+$/, '') || '/';
+  const method = event.requestContext.http.method;
+  // Both report URLs must use the same handler, permission checks and rate-limit bucket.
+  const path = event.rawPath.replace(/^\/reports\//, '/analytics/').replace(/\/+$/, '') || '/';
   try {
     if (method === 'OPTIONS') return { statusCode: 204, body: '' };
     if (path === '/health') return json(200, { ok: true, service: 'sahayog-api', demoMode: process.env.DEMO_MODE === 'true' });

@@ -60,3 +60,9 @@ Revision 8143bb4 is live on Amplify main job 4 and SahayogApp. All four function
 Shared the demonstration roster, duty shifts, bank labels, 16 historical donations and six survey examples between the sandbox and Sydney. Kept existing admin and MFA settings. The four added synthetic members enrolled without invitations. All contacts are placeholders. This update changed data and setup scripts only.
 
 Verified local membership, roles and aggregate counts. Sydney verification confirmed the completion marker, four matching banks, one 16-unit camp with 16 imports, six matching communities and ten demo profiles. Hosted Chrome checks passed for admin MFA, roster, banks, camps, communities and Impact. A new Winter volunteer signed in with MFA and saw the assigned delivery on mobile. Reviewed code and workspace types passed.
+
+## 20 December | Overview recovery
+
+Reproduced the reported error locally when requests to /analytics/ were blocked. The original browser cause remains unconfirmed. Dashboard reads now use /reports/ with the same authorization and throttling as the legacy routes. Overview keeps the last successful response for the same user during a failed network refresh and shows a retry warning. Permission errors still replace the dashboard.
+
+All 37 local backend tests, workspace type checks and production build passed. Chrome confirmed retry recovery after interrupted refreshes. Updated only the Sydney API Lambda and Amplify main job 5. All 15 hosted assets matched. With the old paths blocked, admin, volunteer and both coordinator dashboards passed live MFA and refresh checks. Both Impact requests returned 200.

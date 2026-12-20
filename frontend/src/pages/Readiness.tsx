@@ -8,7 +8,7 @@ export default function Readiness() {
   return (
     <div className="space-y-5">
       <PageHeader title="Winter readiness" sub="Declared availability · synthetic demonstration" />
-      <Panel path="/analytics/readiness">
+      <Panel path="/reports/readiness">
         {(d) => (
           <>
             <div className="grid grid-cols-2 gap-3">

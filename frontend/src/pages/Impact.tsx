@@ -29,7 +29,7 @@ export default function Impact() {
         }
       />
       {from && to && from <= to && (
-        <Panel path={'/analytics/impact?from=' + from + '&to=' + to}>
+        <Panel path={'/reports/impact?from=' + from + '&to=' + to}>
           {(d) => (
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -48,7 +48,7 @@ export default function Impact() {
         </Panel>
       )}
       {hasMod(me, 'BLOODLINE') && (
-        <Panel path="/analytics/bloodline">
+        <Panel path="/reports/bloodline">
           {(b) => (
             <>
               <SectionTitle>Bloodline · All records</SectionTitle>
