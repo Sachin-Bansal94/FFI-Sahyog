@@ -1,5 +1,8 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, DeleteCommand, BatchGetCommand } from '@aws-sdk/lib-dynamodb';
+import { badRequest } from './errors';
+import { hmacKey } from './phone';
 
 export const table = () => process.env.TABLE_NAME!;
 export const doc = DynamoDBDocumentClient.from(new DynamoDBClient({ ...(process.env.VITEST ? { endpoint: "http://127.0.0.1:18543", credentials: { accessKeyId: "localtest", secretAccessKey: "localtest" } } : {}), region: process.env.REGION ?? 'ap-southeast-2' }), { marshallOptions: { removeUndefinedValues: true } });
@@ -33,22 +36,47 @@ export async function deleteItem(key: Key, cond?: string, names?: Record<string,
 }
 export const isCondFail = (e: any) => e?.name === 'ConditionalCheckFailedException';
 
-export interface QueryOpts { index?: 'GSI1' | 'GSI2'; pk: string; skBegins?: string; skLte?: string; skBetween?: [string, string]; limit?: number; cursor?: string; forward?: boolean; consistent?: boolean; filter?: { expr: string; names?: Record<string, string>; values?: Record<string, any> } }
+export async function encodeCursor(key: Record<string, any>, scope: string): Promise<string> {
+  const payload = Buffer.from(JSON.stringify(key)).toString('base64url');
+  const sig = createHmac('sha256', await hmacKey()).update(`${scope}:${payload}`).digest('base64url');
+  return `${payload}.${sig}`;
+}
+export async function decodeCursor(cursor: string, scope: string, index?: 'GSI1' | 'GSI2'): Promise<Record<string, any>> {
+  const parts = cursor.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) throw badRequest('Invalid pagination cursor');
+  const [payload, sig] = parts;
+  const expected = createHmac('sha256', await hmacKey()).update(`${scope}:${payload}`).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) throw badRequest('Invalid pagination cursor');
+  let key: any;
+  try { key = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch { throw badRequest('Invalid pagination cursor'); }
+  if (!key || typeof key !== 'object' || Array.isArray(key) || typeof key.PK !== 'string' || typeof key.SK !== 'string') {
+    throw badRequest('Invalid pagination cursor');
+  }
+  if (index && (typeof key[`${index}PK`] !== 'string' || typeof key[`${index}SK`] !== 'string')) {
+    throw badRequest('Invalid pagination cursor');
+  }
+  return key;
+}
+
+export interface QueryOpts { index?: 'GSI1' | 'GSI2'; pk: string; skBegins?: string; skLte?: string; skBetween?: [string, string]; limit?: number; cursor?: string; forward?: boolean; consistent?: boolean; scope?: string; filter?: { expr: string; names?: Record<string, string>; values?: Record<string, any> } }
 export async function query<T = Item>(o: QueryOpts): Promise<{ items: T[]; cursor?: string }> {
   const pkn = o.index ? `${o.index}PK` : 'PK', skn = o.index ? `${o.index}SK` : 'SK';
+  const scope = o.scope ?? `${o.index ?? 'TABLE'}:${o.pk}:${o.forward ?? true}`;
   let kce = `#pk = :pk`; const names: Record<string, string> = { '#pk': pkn }; const values: Record<string, any> = { ':pk': o.pk };
   if (o.skBegins !== undefined) { kce += ` AND begins_with(#sk, :sk)`; names['#sk'] = skn; values[':sk'] = o.skBegins; }
   if (o.skLte !== undefined) { kce += ` AND #sk <= :sk`; names['#sk'] = skn; values[':sk'] = o.skLte; }
   if (o.skBetween) { kce += ` AND #sk BETWEEN :a AND :b`; names['#sk'] = skn; values[':a'] = o.skBetween[0]; values[':b'] = o.skBetween[1]; }
   if (o.filter) { Object.assign(names, o.filter.names); Object.assign(values, o.filter.values); }
-  const items: T[] = []; let start = o.cursor ? JSON.parse(Buffer.from(o.cursor, 'base64url').toString()) : undefined;
+  const items: T[] = []; let start = o.cursor ? await decodeCursor(o.cursor, scope, o.index) : undefined;
   const want = o.limit ?? 100;
   // Loop: filters can return short pages; always follow LastEvaluatedKey until we have enough
   do {
     const r = await doc.send(new QueryCommand({ TableName: table(), IndexName: o.index, KeyConditionExpression: kce, FilterExpression: o.filter?.expr, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ScanIndexForward: o.forward ?? true, Limit: want, ExclusiveStartKey: start, ConsistentRead: o.index ? undefined : o.consistent }));
     items.push(...((r.Items ?? []) as T[])); start = r.LastEvaluatedKey;
   } while (start && items.length < want);
-  return { items, cursor: start ? Buffer.from(JSON.stringify(start)).toString('base64url') : undefined };
+  return { items, cursor: start ? await encodeCursor(start, scope) : undefined };
 }
 export async function queryAll<T = Item>(o: Omit<QueryOpts, 'cursor' | 'limit'>, max = 1000): Promise<T[]> {
   const out: T[] = []; let cursor: string | undefined;

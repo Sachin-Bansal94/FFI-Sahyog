@@ -165,7 +165,7 @@ export default function Winter() {
                             }
                           >
                             {(a) => {
-                              const n = a.lines.find((x: any) => x.requirementId === r.id)?.recommended ?? 0;
+                              const n = a.lines.find((x: any) => x.requirementId === l.lineId)?.recommended ?? 0;
                               return (
                                 <Row
                                   name={n + ' recommended'}

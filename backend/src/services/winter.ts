@@ -99,6 +99,22 @@ export async function recommendAllocation(actor: Actor, category: string, size: 
   return { available: stock?.available ?? 0, ...res, algorithm: 'Priority-weighted proportional share (urgency × coverage), integer remainder to highest weight; deterministic; requires coordinator approval' };
 }
 
+async function requireWinterAssignee(assigneeId: string) {
+  const u = await getItem(K.user(assigneeId), true);
+  if (!u || u.status !== 'ACTIVE') throw notFound('Volunteer not found');
+  if (u.role !== 'ADMIN' && !(u.modules ?? []).includes('WINTER')) {
+    throw badRequest('Assignee does not have Winter Essentials access');
+  }
+  return u;
+}
+const assigneeCheck = (assigneeId: string) =>
+  tCheck(
+    K.user(assigneeId),
+    '#s = :act AND (#r = :adm OR contains(#m, :win))',
+    { '#s': 'status', '#r': 'role', '#m': 'modules' },
+    { ':act': 'ACTIVE', ':adm': 'ADMIN', ':win': 'WINTER' },
+  );
+
 /** Atomic: stock moves available→reserved, requirement line outstanding→reserved, and the distribution task is created — one transaction. */
 export async function reserveStock(actor: Actor, input: z.infer<typeof reserveInput> & { lineId: string }) {
   requireCoordinator(actor, 'WINTER');
@@ -106,14 +122,18 @@ export async function reserveStock(actor: Actor, input: z.infer<typeof reserveIn
   const line = await getItem(lineKey);
   if (!line || line.status !== 'APPROVED') throw badRequest('Requirement line is not approved');
   if (line.category !== input.category || line.size !== input.size) throw badRequest('Item does not match requirement (size/category)');
+  if (input.assigneeId) await requireWinterAssignee(input.assigneeId);
   const key = invKey(input.category, input.size, input.condition); const taskId = newId(); const q = input.quantity;
   const task = { PK: `TASK#${taskId}`, SK: 'META', kind: 'TASK', id: taskId, communityId: input.communityId, communityName: line.communityName, lineId: input.lineId, category: input.category, size: input.size, condition: input.condition, reservedQty: q, remainingQty: q, distributedQty: 0, returnedQty: 0, status: input.assigneeId ? 'ASSIGNED' : 'UNASSIGNED', assigneeId: input.assigneeId, createdBy: actor.id, createdAt: iso(), GSI1PK: `TSTATUS#${input.assigneeId ? 'ASSIGNED' : 'UNASSIGNED'}`, GSI1SK: taskId, ...(input.assigneeId ? { GSI2PK: `USER#${input.assigneeId}`, GSI2SK: `TASK#${taskId}` } : {}) };
-  const r = await transact([
+  const ops = [
     tUpdate(key, 'SET available = available - :q, reserved = reserved + :q', 'available >= :q', undefined, { ':q': q }),
     tUpdate(lineKey, 'SET outstanding = outstanding - :q, reservedQty = reservedQty + :q', 'outstanding >= :q', undefined, { ':q': q }),
-    tPut(task), mov(key.PK, 'RESERVE', q, actor.id, taskId), auditOp(actor, 'STOCK_RESERVED', `TASK#${taskId}`, { qty: q })]);
+    tPut(task), mov(key.PK, 'RESERVE', q, actor.id, taskId), auditOp(actor, 'STOCK_RESERVED', `TASK#${taskId}`, { qty: q })];
+  if (input.assigneeId) ops.push(assigneeCheck(input.assigneeId));
+  const r = await transact(ops);
   if (!r.ok) {
     if (r.failed.includes(0)) throw conflict('INSUFFICIENT_STOCK', 'Not enough available stock — another reservation may have taken it');
+    if (input.assigneeId && r.failed.includes(ops.length - 1)) throw conflict('INVALID_ASSIGNEE', 'Assignee is no longer active or eligible for Winter Essentials');
     throw conflict('EXCEEDS_REQUIREMENT', 'Quantity exceeds the outstanding approved requirement');
   }
   return { taskId, reserved: q };
@@ -124,9 +144,15 @@ function taskAuth(actor: Actor, t: any) { if (!isCoordinator(actor, 'WINTER') &&
 
 export async function assignTask(actor: Actor, taskId: string, assigneeId: string) {
   requireCoordinator(actor, 'WINTER');
-  const u = await getItem(K.user(assigneeId)); if (!u || u.status !== 'ACTIVE') throw notFound('Volunteer not found');
-  const r = await transact([tUpdate({ PK: `TASK#${taskId}`, SK: 'META' }, 'SET assigneeId = :a, #s = :as, GSI1PK = :g, GSI2PK = :g2, GSI2SK = :g2s', '#s IN (:un, :as)', { '#s': 'status' }, { ':a': assigneeId, ':as': 'ASSIGNED', ':un': 'UNASSIGNED', ':g': 'TSTATUS#ASSIGNED', ':g2': `USER#${assigneeId}`, ':g2s': `TASK#${taskId}` })]);
-  if (!r.ok) throw conflict('CONFLICT', 'Task cannot be (re)assigned in its current state');
+  await requireWinterAssignee(assigneeId);
+  const r = await transact([
+    tUpdate({ PK: `TASK#${taskId}`, SK: 'META' }, 'SET assigneeId = :a, #s = :as, GSI1PK = :g, GSI2PK = :g2, GSI2SK = :g2s', '#s IN (:un, :as)', { '#s': 'status' }, { ':a': assigneeId, ':as': 'ASSIGNED', ':un': 'UNASSIGNED', ':g': 'TSTATUS#ASSIGNED', ':g2': `USER#${assigneeId}`, ':g2s': `TASK#${taskId}` }),
+    assigneeCheck(assigneeId),
+  ]);
+  if (!r.ok) {
+    if (r.failed.includes(1)) throw conflict('INVALID_ASSIGNEE', 'Assignee is no longer active or eligible for Winter Essentials');
+    throw conflict('CONFLICT', 'Task cannot be (re)assigned in its current state');
+  }
   return { assigned: true };
 }
 export async function acceptTask(actor: Actor, taskId: string) {

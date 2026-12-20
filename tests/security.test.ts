@@ -70,3 +70,45 @@ it('prevents a case-only referral from being claimed on a different case', async
   const d = await mkDonor({ registryStatus: 'CASE_ONLY' });
   await expect(claimDonor(coordinator, c.id, d.id)).rejects.toMatchObject({ code: 'DONOR_NOT_CONTACTABLE' });
 });
+
+it('rejects malformed, unsigned, tampered, and wrong-scope pagination cursors with 400', async () => {
+  const { handler } = await import('../backend/src/handlers/api');
+  const { encodeCursor } = await import('../backend/src/lib/db');
+  const coord = await mkUser('COORDINATOR', ['BLOODLINE']);
+  const req = (query: Record<string, string>) =>
+    handler({
+      rawPath: '/donors',
+      queryStringParameters: query,
+      requestContext: { http: { method: 'GET' }, authorizer: { jwt: { claims: { sub: coord.id } } } },
+    } as any);
+
+  const unsigned = Buffer.from(JSON.stringify({ PK: 'DONOR#1', SK: 'PROFILE', GSI1PK: 'BG#O+', GSI1SK: 'AVAILABLE#1' })).toString('base64url');
+  const validForA = await encodeCursor({ PK: 'DONOR#1', SK: 'PROFILE', GSI1PK: 'BG#A+', GSI1SK: 'AVAILABLE#1' }, 'GSI1:BG#A+:true');
+  const tampered = validForA.slice(0, -1) + (validForA.endsWith('a') ? 'b' : 'a');
+
+  for (const cursor of ['not-a-cursor', unsigned, tampered, validForA]) {
+    await expect(req({ bloodGroup: 'O+', cursor })).resolves.toMatchObject({ statusCode: 400 });
+  }
+});
+
+it('rejects donor pagination cursors reused with mismatched secondary filters', async () => {
+  const { handler } = await import('../backend/src/handlers/api');
+  const { encodeCursor } = await import('../backend/src/lib/db');
+  const coord = await mkUser('COORDINATOR', ['BLOODLINE']);
+  const req = (query: Record<string, string>) =>
+    handler({
+      rawPath: '/donors',
+      queryStringParameters: query,
+      requestContext: { http: { method: 'GET' }, authorizer: { jwt: { claims: { sub: coord.id } } } },
+    } as any);
+
+  const cursor = await encodeCursor(
+    { PK: 'DONOR#1', SK: 'PROFILE', GSI1PK: 'BG#O+', GSI1SK: 'AVAILABLE#1' },
+    'GSI1:BG#O+:true:bg=O+:cat=STUDENT:av=AVAILABLE:q=asha',
+  );
+  await expect(req({ bloodGroup: 'O+', category: 'LOCAL', availability: 'AVAILABLE', text: 'asha', cursor })).resolves.toMatchObject({ statusCode: 400 });
+  await expect(req({ bloodGroup: 'O+', category: 'STUDENT', availability: 'UNKNOWN', text: 'asha', cursor })).resolves.toMatchObject({ statusCode: 400 });
+  await expect(req({ bloodGroup: 'O+', category: 'STUDENT', availability: 'AVAILABLE', text: 'bilal', cursor })).resolves.toMatchObject({ statusCode: 400 });
+  // Normalized equivalent (different casing/whitespace on text) succeeds
+  await expect(req({ bloodGroup: 'O+', category: 'STUDENT', availability: 'AVAILABLE', text: '  Asha  ', cursor })).resolves.toMatchObject({ statusCode: 200 });
+});

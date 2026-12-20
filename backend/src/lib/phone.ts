@@ -14,7 +14,7 @@ export const phoneLast4 = (e164: string) => e164.slice(-4);
 export const maskPhone = (e164: string) => e164.slice(0, 3) + ' ••••• ' + e164.slice(-4);
 
 let keyCache: string | undefined;
-async function hmacKey(): Promise<string> {
+export async function hmacKey(): Promise<string> {
   if (process.env.HMAC_KEY) return process.env.HMAC_KEY;
   if (keyCache) return keyCache;
   const out = await new SecretsManagerClient({ region: process.env.REGION }).send(new GetSecretValueCommand({ SecretId: process.env.HMAC_SECRET_ARN }));

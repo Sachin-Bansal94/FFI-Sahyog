@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { createCommunity, registerRequirement, approveRequirement, addStock, reserveStock, listInventory, recordDistribution, completeTask, cancelTask, markDamaged, recommendAllocation, shortageAnalysis, acceptTask } from '../backend/src/services/winter';
+import { createCommunity, registerRequirement, approveRequirement, addStock, reserveStock, assignTask, listInventory, recordDistribution, completeTask, cancelTask, markDamaged, recommendAllocation, shortageAnalysis, acceptTask } from '../backend/src/services/winter';
 import { allocate } from '../backend/src/domain/allocation';
-import { getItem } from '../backend/src/lib/db';
+import { getItem, updateItem } from '../backend/src/lib/db';
+import { K } from '../backend/src/lib/keys';
 import { mkUser } from './helpers';
 
 async function setup(blankets: number, a: number, b: number) {
@@ -72,5 +73,45 @@ describe('Allocation algorithm', () => {
     const before = await stock(); const rec = await recommendAllocation(coord, cat, size, condition);
     expect(rec.allocated).toBeLessThanOrEqual(rec.available); const after = await stock(); expect(after.available).toBe(before.available);
     const sh = await shortageAnalysis(coord); expect(sh.find((x) => x.category === 'BLANKET')).toBeTruthy();
+  });
+  it('recommendation lines are keyed by requirement lineId (not header requirement id)', async () => {
+    const { coord, r1, cat, size, condition } = await setup(10, 10, 5);
+    const rec = await recommendAllocation(coord, cat, size, condition);
+    const lineId = `${r1.id}#0`;
+    expect(rec.lines.find((x) => x.requirementId === lineId)?.recommended).toBeGreaterThan(0);
+    expect(rec.lines.find((x) => x.requirementId === r1.id)).toBeUndefined();
+  });
+});
+
+describe('Task assignee validation', () => {
+  it('rejects nonexistent, inactive, and non-Winter assignees without reserving stock or creating tasks', async () => {
+    const { coord, vol, c1, r1, cat, size, condition } = await setup(20, 10, 5);
+    const before = await stock();
+    const inactive = await mkUser('VOLUNTEER', ['WINTER']);
+    await updateItem(K.user(inactive.id), 'SET #s = :i', { '#s': 'status' }, { ':i': 'INACTIVE' });
+    const bloodOnly = await mkUser('VOLUNTEER', ['BLOODLINE']);
+    const base = { requirementId: r1.id, communityId: c1.id, lineId: `${r1.id}#0`, category: cat, size, condition, quantity: 3 } as any;
+
+    await expect(reserveStock(coord, { ...base, assigneeId: 'does-not-exist' })).rejects.toMatchObject({ status: 404 });
+    await expect(reserveStock(coord, { ...base, assigneeId: inactive.id })).rejects.toMatchObject({ status: 404 });
+    await expect(reserveStock(coord, { ...base, assigneeId: bloodOnly.id })).rejects.toMatchObject({ status: 400 });
+
+    const afterReject = await stock();
+    expect(afterReject.available).toBe(before.available);
+    expect(afterReject.reserved).toBe(before.reserved);
+    const line = await getItem({ PK: `COMM#${c1.id}`, SK: `RLINE#${r1.id}#0` });
+    expect(line?.outstanding).toBe(10);
+    expect(line?.reservedQty).toBe(0);
+
+    const okRes = await reserveStock(coord, { ...base, assigneeId: vol.id });
+    const task = await getItem({ PK: `TASK#${okRes.taskId}`, SK: 'META' });
+    expect(task?.status).toBe('ASSIGNED');
+    expect(task?.assigneeId).toBe(vol.id);
+
+    const admin = await mkUser('ADMIN', []);
+    const unassigned = await reserveStock(coord, base);
+    await expect(assignTask(coord, unassigned.taskId, bloodOnly.id)).rejects.toMatchObject({ status: 400 });
+    await expect(assignTask(coord, unassigned.taskId, inactive.id)).rejects.toMatchObject({ status: 404 });
+    await expect(assignTask(coord, unassigned.taskId, admin.id)).resolves.toEqual({ assigned: true });
   });
 });
