@@ -54,3 +54,9 @@ Sydney SES verified one testing identity and accepted a synthetic self-addressed
 ## December 19 | Sydney deployment
 
 Revision 8143bb4 is live on Amplify main job 4 and SahayogApp. All four functions updated. See RELEASE.md for the file comparison and hosted MFA checks. Automatic email remains disabled. Local role selection and synthetic fixtures remain local.
+
+## 20 December | Winter Hacks demo data
+
+Shared the demonstration roster, duty shifts, bank labels, 16 historical donations and six survey examples between the sandbox and Sydney. Kept existing admin and MFA settings. The four added synthetic members enrolled without invitations. All contacts are placeholders. This update changed data and setup scripts only.
+
+Verified local membership, roles and aggregate counts. Sydney verification confirmed the completion marker, four matching banks, one 16-unit camp with 16 imports, six matching communities and ten demo profiles. Hosted Chrome checks passed for admin MFA, roster, banks, camps, communities and Impact. A new Winter volunteer signed in with MFA and saw the assigned delivery on mobile. Reviewed code and workspace types passed.

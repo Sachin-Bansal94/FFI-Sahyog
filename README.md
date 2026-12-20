@@ -14,6 +14,10 @@ When volunteers travel home, an unanswered blood request can wait too long. Bloo
 
 Use the local demo accounts for self-guided review. Hosted access requires a provisioned identity and MFA. The hosted demo and local main branch can differ. Automatic email is disabled on the deployed demo. Operational rollout requires FFI approval, a separate data environment and verified delivery controls.
 
+## Reviewer demo
+
+The hosted application uses MFA. For a self-guided demo without shared passwords, follow [local setup](docs/TESTING.md#interactive-local-sandbox) and run `npm.cmd run local -- --team`. Open http://127.0.0.1:5176 in two tabs. Choose Admin in one and Amit in the other. Explore the volunteer roster, camp imports and Winter deliveries. The sandbox uses an isolated, temporary database. All names, contact placeholders and outcomes are illustrative.
+
 ## Local testing
 
 Run `npm.cmd run local` in PowerShell from the repository root. Open [the local sandbox](http://127.0.0.1:5174) and choose a synthetic role. The local database resets when you stop the server. See [local setup](docs/TESTING.md#interactive-local-sandbox) for prerequisites, troubleshooting and a walkthrough.

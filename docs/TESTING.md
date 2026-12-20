@@ -10,24 +10,25 @@ Required columns are name, phone and blood_group in any order. Optional columns 
 
 ## Volunteer scenarios
 
-Run `npm.cmd run local -- --team` for a separate session at http://127.0.0.1:5176 (database port 18546). Each newly seeded sandbox includes seven volunteer accounts. Use separate fresh tabs for each account.
+Run `npm.cmd run local -- --team` for a separate session at http://127.0.0.1:5176 (database port 18546). Each seeded session has an admin plus nine simulated team members. Open fresh tabs for separate accounts.
 
-- Volunteer and Ananya Bose start as primary responders for the shift when the server starts. Ritesh Jha is the backup when neither primary is available. Ananya and Ritesh have Bloodline access only.
-- Farah Ali has the assigned Hirapur delivery. Mohit Sen has a completed Bank More delivery awaiting verification. Both have Winter access only.
-- Volunteer can continue Bartand. Kavya Rao has a verified Saraidhela task. Arun Nair starts unassigned. All three have both modules.
+- Yuvraj coordinates both modules. Vidhan and Yash coordinate Bloodline. Sai Prasad coordinates Winter Essentials.
+- Amit and Dinesh start on primary duty with Indu as backup. Dinesh has Bloodline access only.
+- Rohit has a Hirapur assignment and Winter access only. Amit can continue Bartand. Indu has a verified Saraidhela delivery. Mayank has a completed Bank More task awaiting verification.
+- Review the four demonstration bank listings and 16 historical donations in Mega Blood Donation Camps. These are synthetic examples. Never use this directory to contact a blood bank.
 
 ## Interactive local sandbox
 
-Each new session includes 64 fictional donors across eight blood groups, eight fulfilled cases spread over 69 days, six fictional community surveys, five inventory categories and four delivery tasks. In Admin, check Impact for 81 items distributed across three communities. Review the submitted Dhaiya request and compare blanket demand with stock. Volunteer can continue the Bartand delivery.
+Each new session includes 64 fictional registry donors plus 16 camp donors across eight blood groups, eight fulfilled cases spread over 69 days, six fictional community surveys, five inventory categories and four delivery tasks. In Admin, check Impact for 81 items distributed across three communities. Review the submitted Dhaiya request and compare blanket demand with stock. Amit can continue the Bartand delivery.
 
-The directory uses public facility names from [SNMMC](https://snmmcdhn.org/department-of-blood-bank-transfusion-medicine.php) and [Raktdaan](https://raktdaan.app/blood-availability/jharkhand/). Contacts are placeholders. No live stock or real donor information is included.
+The directory uses demonstration labels supplied by the team and public facility names from [SNMMC](https://snmmcdhn.org/department-of-blood-bank-transfusion-medicine.php) and [Raktdaan](https://raktdaan.app/blood-availability/jharkhand/). Contacts are placeholders. No live stock or real donor information is included.
 
 Use `npm.cmd run local -- --preview` for an independent session at http://127.0.0.1:5175 with DynamoDB Local on 18545. Add `--empty` to keep only the original roles, duty assignment and one O+ donor. Stopping a session discards its changes.
 
 After npm ci, run `npm.cmd run local` from the repository root. The launcher uses the Java runtime and DynamoDB Local installation in the Windows temporary folder ffi-assess-ddb-1217 when available. On another machine or after temporary files are cleaned, install Java 21 and DynamoDB Local and set `DYNAMODB_LOCAL_HOME` to the folder containing DynamoDBLocal.jar and DynamoDBLocal_lib. Put java on PATH.
 
-1. Open http://127.0.0.1:5174 in two tabs. Choose Admin in one and Volunteer in the other. Separate Bloodline and Winter coordinator roles are also available.
-2. As Admin register an O+ case with synthetic information. In Volunteer open Notifications, accept the case, claim the demo donor and record an agreed outcome. In Admin verify the donation. Refresh if the polling interval has not elapsed.
+1. Open http://127.0.0.1:5174 in two tabs. Choose Admin in one and Amit in the other. Separate Bloodline and Winter coordinator roles are also available.
+2. As Admin register an O+ case with synthetic information. As Amit open Notifications, accept the case, claim the demo donor and record an agreed outcome. In Admin verify the donation. Refresh if the polling interval has not elapsed.
 3. For Winter add a community and blanket stock. Submit and approve a requirement, reserve items, then assign the demo volunteer. Accept and deliver some items as Volunteer. Complete the task and verify it as Admin.
 4. Sign out to switch roles. Ctrl+C ends the server. A restart creates fresh synthetic fixtures.
 

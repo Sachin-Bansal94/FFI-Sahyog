@@ -18,3 +18,7 @@ The script guard verifies the Sydney Lambda configuration, expected account, tab
 ## Current deployment
 
 The active environment is [Amplify main](https://main.d2nb65wgdmcf2d.amplifyapp.com) in ap-southeast-2. Manual ZIP uploads must have forward-slash entry paths and index.html at the root. Verify the served asset content against the release and repeat the OPTIONS preflight test in TESTING.md. See RELEASE.md for the December 17 checks.
+
+## December 20 synthetic extension
+
+The shared fixtures live in scripts/lib/winter-demo.ts. The hosted one-time extension in scripts/winter-demo.ts requires the existing synthetic target guard and enrolled demo profiles. It checks for conflicting listings and phone identities before applying records. A conditional marker prevents concurrent or repeated imports. A STARTED marker requires manual review of the partial run. Never clear it to rerun. Verification uses --verify. Do not run the original seed against this environment or publish credentials.
